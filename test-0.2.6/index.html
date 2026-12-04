@@ -111,6 +111,14 @@
 </section>
 </main>
 <footer>GREEN KARAOKE · TEST 0.2.7</footer>
+  <script>
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("./sw.js")
+      .catch(error => console.error("Service Worker:", error));
+  });
+}
+</script>
 <script src="app.js"></script>
 </body>
 </html>
