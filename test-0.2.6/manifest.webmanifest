@@ -1,0 +1,17 @@
+{
+  "id": "./index.html",
+  "name": "GREEN KARAOKE",
+  "short_name": "GREEN KARAOKE",
+  "description": "Kostenlose Karaoke-Web-App",
+  "lang": "de-CH",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#102019",
+  "theme_color": "#087d51",
+  "categories": [
+    "music",
+    "entertainment"
+  ]
+}
