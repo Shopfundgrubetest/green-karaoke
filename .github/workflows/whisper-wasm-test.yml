@@ -1,4 +1,5 @@
 
+
 name: GREEN KARAOKE - Whisper WASM Build
 
 on:
@@ -36,7 +37,7 @@ jobs:
         shell: bash
         run: |
           set -euxo pipefail
-          SRC=/tmp/whisper.cpp/bin
+          SRC=/tmp/whisper.cpp/build-em/bin
           OUT="$GITHUB_WORKSPACE/whisper-wasm-artifact"
           test -d "$SRC/whisper.wasm"
           test -f "$SRC/libmain.js"
@@ -50,7 +51,7 @@ jobs:
           test -f "$OUT/whisper.wasm/helpers.js"
           test -s "$OUT/libmain.js"
           echo "Whisper browser build files:"
-          find "$OUT" -type f -printf '%P (%s bytes)\\n' | sort
+          find "$OUT" -type f -printf '%P (%s bytes)\n' | sort
 
       - name: Upload build artifact
         uses: actions/upload-artifact@v4
