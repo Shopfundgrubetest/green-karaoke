@@ -1,0 +1,198 @@
+
+name: GREEN KARAOKE - Whisper WASM Single Thread
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-whisper-singlethread:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout GREEN KARAOKE
+        uses: actions/checkout@v4
+
+      - name: Install Emscripten SDK
+        uses: mymindstorm/setup-emsdk@v14
+        with:
+          version: 3.1.64
+          actions-cache-folder: emsdk-cache
+
+      - name: Download official whisper.cpp
+        shell: bash
+        run: |
+          set -euxo pipefail
+          git clone --depth 1 https://github.com/ggml-org/whisper.cpp.git /tmp/whisper.cpp
+
+      - name: Configure genuine Single-Thread build
+        shell: bash
+        run: |
+          set -euxo pipefail
+          cd /tmp/whisper.cpp
+
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          root = Path("CMakeLists.txt")
+          s = root.read_text(encoding="utf-8")
+
+          pthread_flags = (
+              '    set(CMAKE_C_FLAGS   "${CMAKE_C_FLAGS}   -pthread")\n'
+              '    set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -pthread")\n'
+          )
+
+          if s.count(pthread_flags) != 1:
+              raise SystemExit("ERROR: Root CMake pthread settings not found exactly once")
+
+          root.write_text(s.replace(pthread_flags, "", 1), encoding="utf-8")
+
+          cmake = Path("examples/whisper.wasm/CMakeLists.txt")
+          s = cmake.read_text(encoding="utf-8")
+
+          pthread_link_flags = (
+              '    -s USE_PTHREADS=1 \\\n'
+              '    -s PTHREAD_POOL_SIZE_STRICT=0 \\\n'
+          )
+
+          if s.count(pthread_link_flags) != 1:
+              raise SystemExit("ERROR: Browser pthread linker settings not found exactly once")
+
+          cmake.write_text(
+              s.replace(pthread_link_flags, "", 1),
+              encoding="utf-8"
+          )
+
+          source = Path("examples/whisper.wasm/emscripten.cpp")
+          s = source.read_text(encoding="utf-8")
+
+          s = s.replace('#include <thread>\n', '', 1)
+
+          if s.count('std::thread g_worker;') != 1:
+              raise SystemExit("ERROR: Worker declaration not found")
+
+          s = s.replace('std::thread g_worker;\n', '', 1)
+
+          join_block = (
+              '        if (g_worker.joinable()) {\n'
+              '            g_worker.join();\n'
+              '        }\n\n'
+          )
+
+          if s.count(join_block) != 3:
+              raise SystemExit("ERROR: Expected three worker join blocks")
+
+          s = s.replace(join_block, '')
+
+          old_threads = (
+              '        params.n_threads        = '
+              'std::min(nthreads, std::min(16, '
+              'mpow2(std::thread::hardware_concurrency())));'
+          )
+
+          if s.count(old_threads) != 1:
+              raise SystemExit("ERROR: Thread-count configuration not found")
+
+          s = s.replace(old_threads, '        params.n_threads        = 1;', 1)
+
+          old_info = 'std::thread::hardware_concurrency()'
+          if s.count(old_info) != 1:
+              raise SystemExit("ERROR: Hardware concurrency reference not found")
+
+          s = s.replace(old_info, '1', 1)
+
+          pattern = (
+              r'        // run the worker\s*'
+              r'\{\s*'
+              r'g_worker = std::thread\('
+              r'\[index, params, pcmf32 = std::move\(pcmf32\), is_multilingual\]\(\) \{\s*'
+              r'whisper_reset_timings\(g_contexts\[index\]\);\s*'
+              r'whisper_full\(g_contexts\[index\], params, pcmf32\.data\(\), pcmf32\.size\(\)\);\s*'
+              r'whisper_print_timings\(g_contexts\[index\]\);\s*'
+              r'if \(is_multilingual\) \{\s*'
+              r'free\(\(void\*\)params\.language\);\s*'
+              r'\}\s*'
+              r'\}\);\s*'
+              r'\}'
+          )
+
+          replacement = (
+              '        // Single-thread synchronous inference\n'
+              '        whisper_reset_timings(g_contexts[index]);\n'
+              '        whisper_full(g_contexts[index], params, pcmf32.data(), pcmf32.size());\n'
+              '        whisper_print_timings(g_contexts[index]);\n'
+              '        if (is_multilingual) {\n'
+              '            free((void*)params.language);\n'
+              '        }'
+          )
+
+          s, count = re.subn(pattern, replacement, s, count=1)
+
+          if count != 1:
+              raise SystemExit("ERROR: Worker execution block not found")
+
+          if 'std::thread' in s:
+              raise SystemExit("ERROR: std::thread remains in browser source")
+
+          source.write_text(s, encoding="utf-8")
+
+          if '-pthread' in root.read_text(encoding="utf-8"):
+              raise SystemExit("ERROR: pthread remains in root CMake")
+
+          if 'USE_PTHREADS' in cmake.read_text(encoding="utf-8"):
+              raise SystemExit("ERROR: pthread remains in browser linker settings")
+
+          print("Single-thread source patches verified.")
+          PY
+
+      - name: Build Whisper browser target
+        shell: bash
+        run: |
+          set -euxo pipefail
+          cd /tmp/whisper.cpp
+
+          mkdir build-em
+          cd build-em
+
+          emcmake cmake .. \
+            -DWHISPER_BUILD_TESTS=OFF \
+            -DWHISPER_BUILD_EXAMPLES=ON \
+            -DWHISPER_BUILD_SERVER=OFF \
+            -DWHISPER_WASM_SINGLE_FILE=ON
+
+          cmake --build . --target libmain --parallel 2
+
+      - name: Verify and stage Single-Thread files
+        shell: bash
+        run: |
+          set -euxo pipefail
+
+          SRC=/tmp/whisper.cpp/build-em/bin
+          OUT="$GITHUB_WORKSPACE/whisper-singlethread-artifact"
+
+          test -s "$SRC/libmain.js"
+          test -s "$SRC/whisper.wasm/main.js"
+          test -s "$SRC/whisper.wasm/index.html"
+          test -s "$SRC/whisper.wasm/helpers.js"
+
+          mkdir -p "$OUT/whisper.wasm"
+
+          cp "$SRC/libmain.js" "$OUT/"
+          cp "$SRC/whisper.wasm/main.js" "$OUT/whisper.wasm/"
+          cp "$SRC/whisper.wasm/index.html" "$OUT/whisper.wasm/"
+          cp "$SRC/whisper.wasm/helpers.js" "$OUT/whisper.wasm/"
+
+          echo "Single-Thread build files:"
+          find "$OUT" -type f -printf '%P (%s bytes)\n' | sort
+
+      - name: Upload Single-Thread artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: green-karaoke-whisper-singlethread-${{ github.run_number }}
+          path: whisper-singlethread-artifact/
+          if-no-files-found: error
+          retention-days: 14
