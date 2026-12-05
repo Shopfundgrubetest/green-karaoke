@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#102019">
+<title>GREEN KARAOKE – Whisper Test</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#07120e;color:#f3f7f4;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;line-height:1.5}
+header{padding:16px;background:#102019;border-bottom:1px solid #294438;color:#25cf83;font-weight:800}
+main{width:min(100% - 24px,760px);margin:18px auto}
+section{background:#14231c;border:1px solid #294438;border-radius:18px;padding:17px;margin-bottom:15px}
+h1{font-size:1.25rem;margin:0 0 8px}p{margin:8px 0;color:#c8d5cd}
+label{display:block;font-weight:700;margin:12px 0 5px}
+select,input,textarea{width:100%;max-width:100%;padding:12px;border:1px solid #42624f;border-radius:11px;background:#0b1711;color:#fff;font:inherit}
+button{width:100%;padding:13px;margin:7px 0;border:0;border-radius:12px;background:#25cf83;color:#062015;font-weight:800;font-size:1rem}
+button.secondary{background:#293d32;color:#fff}
+button:disabled{opacity:.5}
+.status{color:#45e6a0;font-weight:700;overflow-wrap:anywhere}
+.small{font-size:.88rem;color:#a7b9ae}
+textarea{min-height:190px;resize:vertical;white-space:pre-wrap}
+.progress{height:10px;background:#293d32;border-radius:20px;overflow:hidden;margin:10px 0}
+#bar{height:100%;width:0;background:#25cf83}
+footer{text-align:center;color:#a7b9ae;padding:20px}
+</style>
+</head>
+<body>
+<header>◆ GREEN KARAOKE · WHISPER TEST</header>
+<main>
+<section>
+<h1>1 · Spracherkennungsmodell laden</h1>
+<p>Das Modell wird beim ersten Mal aus dem Internet geladen und danach im Browser zwischengespeichert. Die Audioerkennung selbst läuft lokal auf diesem Gerät.</p>
+<button id="tinyModel">Kleines Modell laden · ca. 31 MB</button>
+<button id="baseModel" class="secondary">Genaueres Modell laden · ca. 57 MB</button>
+<div class="progress"><div id="bar"></div></div>
+<p id="modelStatus" class="status">Noch kein Modell geladen.</p>
+</section>
+<section>
+<h1>2 · Audiodatei auswählen</h1>
+<p>Für den ersten iPhone-Test bitte eine kurze Audiodatei verwenden (etwa 30–60 Sekunden).</p>
+<input id="audioFile" type="file" accept="audio/*,.mp3,.m4a,.wav,.aac,.flac,.ogg">
+<p id="audioStatus" class="status">Noch keine Audiodatei ausgewählt.</p>
+<label for="language">Sprache der Aufnahme</label>
+<select id="language">
+<option value="it" selected>Italienisch</option>
+<option value="de">Deutsch</option>
+<option value="es">Spanisch</option>
+<option value="en">Englisch</option>
+<option value="auto">Automatisch erkennen</option>
+</select>
+<button id="transcribe" disabled>Transkription starten</button>
+<p id="runStatus" class="status">Bitte zuerst ein Modell und eine Audiodatei laden.</p>
+</section>
+<section>
+<h1>3 · Erkanntes Ergebnis</h1>
+<textarea id="output" readonly placeholder="Der erkannte Text erscheint hier …"></textarea>
+<button id="copyText" class="secondary" disabled>Erkannten Text kopieren</button>
+<p class="small">Hinweis: Dies ist zunächst eine separate Testseite. Der Text wird noch nicht automatisch in GREEN KARAOKE übernommen.</p>
+</section>
+<section>
+<h1>Technische Hinweise</h1>
+<p class="small">Diese Testversion verwendet Whisper.cpp als Single-Thread-WebAssembly-Build. Sie benötigt HTTPS oder localhost. Die Modell-Datei wird einmalig heruntergeladen und im Browser gespeichert. Keine Audio-Datei wird an einen Transkriptionsdienst gesendet.</p>
+</section>
+</main>
+<footer>GREEN KARAOKE · Technischer Einzeltest</footer>
+
+<script src="whisper.wasm/helpers.js"></script>
+<script>
+"use strict";
+let context = null;
+let audioSamples = null;
+let whisperInstance = null;
+let modelName = "";
+const $ = id => document.getElementById(id);
+const log = message => {
+  const box = $("output");
+  box.value += message + "\n";
+  box.scrollTop = box.scrollHeight;
+};
+function setModelButtonsDisabled(disabled) {
+  $("tinyModel").disabled = disabled;
+  $("baseModel").disabled = disabled;
+}
+function loadWhisperModel(name) {
+  if (whisperInstance) {
+    $("modelStatus").textContent = "Das Modell ist bereits initialisiert. Bitte Seite neu laden, um ein anderes Modell zu testen.";
+    return;
+  }
+  modelName = name;
+  $("modelStatus").textContent = "Modell wird geladen: " + name;
+  setModelButtonsDisabled(true);
+  const models = {
+    "tiny-q5_1": {
+      url: "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny-q5_1.bin",
+      size: 31
+    },
+    "base-q5_1": {
+      url: "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base-q5_1.bin",
+      size: 57
+    }
+  };
+  const item = models[name];
+  loadRemote(item.url, "whisper.bin", item.size, p => $("bar").style.width = Math.round(p*100) + "%", (dst, data) => {
+    try {
+      Module.FS_createDataFile("/", dst, data, true, true);
+      $("modelStatus").textContent = "Modell geladen: " + name + ". Initialisierung wird vorbereitet.";
+      $("modelStatus").dataset.ready = "yes";
+      $("transcribe").disabled = !audioSamples;
+    } catch (e) {
+      $("modelStatus").textContent = "Fehler beim Bereitstellen des Modells: " + e.message;
+      setModelButtonsDisabled(false);
+    }
+  }, () => {
+    $("modelStatus").textContent = "Modelldownload abgebrochen oder fehlgeschlagen.";
+    setModelButtonsDisabled(false);
+  }, log);
+}
+$("tinyModel").addEventListener("click", () => loadWhisperModel("tiny-q5_1"));
+$("baseModel").addEventListener("click", () => loadWhisperModel("base-q5_1"));
+
+$("audioFile").addEventListener("change", async event => {
+  const file = event.target.files && event.target.files[0];
+  if (!file) return;
+  $("audioStatus").textContent = "Audiodatei wird vorbereitet: " + file.name;
+  $("transcribe").disabled = true;
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) throw new Error("AudioContext wird von diesem Browser nicht unterstützt.");
+    context = new AudioCtx();
+    const raw = await file.arrayBuffer();
+    const decoded = await context.decodeAudioData(raw);
+    if (decoded.duration > 300) throw new Error("Für diesen ersten Test sind maximal 5 Minuten erlaubt.");
+    const offline = new OfflineAudioContext(1, Math.ceil(decoded.duration * 16000), 16000);
+    const source = offline.createBufferSource();
+    source.buffer = decoded;
+    source.connect(offline.destination);
+    source.start(0);
+    const rendered = await offline.startRendering();
+    audioSamples = rendered.getChannelData(0);
+    $("audioStatus").textContent = "Audiodatei bereit: " + file.name + " · " + Math.round(decoded.duration) + " Sekunden.";
+    $("transcribe").disabled = $("modelStatus").dataset.ready !== "yes";
+  } catch (error) {
+    audioSamples = null;
+    $("audioStatus").textContent = "Datei nicht lesbar: " + error.message;
+  }
+});
+
+$("transcribe").addEventListener("click", () => {
+  if (!audioSamples) return;
+  if ($("modelStatus").dataset.ready !== "yes") return;
+  $("transcribe").disabled = true;
+  $("runStatus").textContent = "Whisper wird initialisiert …";
+  $("output").value = "";
+  try {
+    if (!whisperInstance) whisperInstance = Module.init("whisper.bin");
+    if (!whisperInstance) throw new Error("Whisper konnte nicht initialisiert werden.");
+    $("runStatus").textContent = "Erkennung läuft lokal. Bitte warten und diese Seite nicht schließen.";
+    setTimeout(() => {
+      try {
+        const language = $("language").value;
+        const result = Module.full_default(whisperInstance, audioSamples, language, 1, false);
+        if (result) log(String(result));
+        $("runStatus").textContent = "Erkennung abgeschlossen. Prüfe den erkannten Text.";
+        $("copyText").disabled = !$("output").value.trim();
+      } catch (error) {
+        $("runStatus").textContent = "Fehler bei der Erkennung: " + error.message;
+      } finally {
+        $("transcribe").disabled = false;
+      }
+    }, 100);
+  } catch (error) {
+    $("runStatus").textContent = "Fehler: " + error.message;
+    $("transcribe").disabled = false;
+  }
+});
+$("copyText").addEventListener("click", async () => {
+  try {
+    await navigator.clipboard.writeText($("output").value);
+    $("runStatus").textContent = "Text wurde kopiert.";
+  } catch (e) {
+    $("runStatus").textContent = "Kopieren nicht möglich. Bitte Text manuell markieren.";
+  }
+});
+
+var Module = {
+  print: log,
+  printErr: log,
+  setStatus: text => log("WASM: " + text),
+  monitorRunDependencies: () => {}
+};
+</script>
+<script src="whisper.wasm/main.js"></script>
+</body>
+</html>
