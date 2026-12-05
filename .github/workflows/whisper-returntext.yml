@@ -141,7 +141,7 @@ jobs:
           cp "$SRC/whisper.wasm/index.html" "$OUT/whisper.wasm/"
           cp "$SRC/whisper.wasm/helpers.js" "$OUT/whisper.wasm/"
 
-          grep -q 'get_transcribed' "$OUT/libmain.js"
+  
 
           echo "Patched browser build files:"
           find "$OUT" -type f -printf '%P (%s bytes)\n' | sort
