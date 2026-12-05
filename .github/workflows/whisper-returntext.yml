@@ -1,1 +1,155 @@
 
+name: GREEN KARAOKE - Whisper Return Text Build
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-whisper-wasm:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout GREEN KARAOKE
+        uses: actions/checkout@v4
+
+      - name: Install Emscripten SDK
+        uses: mymindstorm/setup-emsdk@v14
+        with:
+          version: 3.1.64
+          actions-cache-folder: emsdk-cache
+
+      - name: Download official whisper.cpp
+        shell: bash
+        run: |
+          set -euxo pipefail
+          git clone --depth 1 https://github.com/ggml-org/whisper.cpp.git /tmp/whisper.cpp
+
+      - name: Patch browser API to expose recognized text and timestamps
+        shell: bash
+        run: |
+          set -euxo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+
+          p = Path("/tmp/whisper.cpp/examples/whisper.wasm/emscripten.cpp")
+          s = p.read_text(encoding="utf-8")
+
+          if 'get_transcribed' in s or 'g_transcribed' in s:
+              raise SystemExit("Source already patched; refusing ambiguous double patch")
+
+          s = s.replace(
+              '#include <vector>\n',
+              '#include <vector>\n#include <mutex>\n#include <atomic>\n#include <string>\n'
+          )
+
+          s = s.replace(
+              'std::thread g_worker;\n',
+              'std::thread g_worker;\n'
+              'std::mutex g_transcribed_mutex;\n'
+              'std::string g_transcribed;\n'
+              'std::atomic<bool> g_processing{false};\n'
+          )
+
+          marker = 'EMSCRIPTEN_BINDINGS(whisper) {\n'
+          binding = (
+              'EMSCRIPTEN_BINDINGS(whisper) {\n'
+              '    emscripten::function("get_transcribed", emscripten::optional_override([]() {\n'
+              '        std::lock_guard<std::mutex> lock(g_transcribed_mutex);\n'
+              '        return g_transcribed;\n'
+              '    }));\n'
+              '    emscripten::function("is_processing", emscripten::optional_override([]() {\n'
+              '        return g_processing.load();\n'
+              '    }));\n'
+          )
+
+          if marker not in s:
+              raise SystemExit("Cannot find EMSCRIPTEN_BINDINGS marker")
+
+          s = s.replace(marker, binding, 1)
+
+          thread_marker = (
+              '            g_worker = std::thread([index, params, pcmf32 = std::move(pcmf32), is_multilingual]() {\n'
+              '                whisper_reset_timings(g_contexts[index]);\n'
+              '                whisper_full(g_contexts[index], params, pcmf32.data(), pcmf32.size());\n'
+          )
+
+          thread_replacement = (
+              '            {\n'
+              '                std::lock_guard<std::mutex> lock(g_transcribed_mutex);\n'
+              '                g_transcribed.clear();\n'
+              '            }\n'
+              '            g_processing.store(true);\n'
+              '            g_worker = std::thread([index, params, pcmf32 = std::move(pcmf32), is_multilingual]() {\n'
+              '                whisper_reset_timings(g_contexts[index]);\n'
+              '                const int result = whisper_full(g_contexts[index], params, pcmf32.data(), pcmf32.size());\n'
+              '                if (result == 0) {\n'
+              '                    std::string text;\n'
+              '                    const int count = whisper_full_n_segments(g_contexts[index]);\n'
+              '                    for (int i = 0; i < count; ++i) {\n'
+              '                        const int64_t start = whisper_full_get_segment_t0(g_contexts[index], i) * 10;\n'
+              '                        const int64_t end = whisper_full_get_segment_t1(g_contexts[index], i) * 10;\n'
+              '                        const char * segment = whisper_full_get_segment_text(g_contexts[index], i);\n'
+              '                        text += "[" + std::to_string(start) + "][" + std::to_string(end) + "]";\n'
+              '                        if (segment) text += segment;\n'
+              '                        text += "\\n";\n'
+              '                    }\n'
+              '                    std::lock_guard<std::mutex> lock(g_transcribed_mutex);\n'
+              '                    g_transcribed = std::move(text);\n'
+              '                }\n'
+              '                g_processing.store(false);\n'
+          )
+
+          if thread_marker not in s:
+              raise SystemExit("Cannot find worker thread insertion point")
+
+          s = s.replace(thread_marker, thread_replacement, 1)
+          p.write_text(s, encoding="utf-8")
+          print("Patched:", p)
+          PY
+
+          grep -nE 'get_transcribed|is_processing|g_transcribed|g_processing' /tmp/whisper.cpp/examples/whisper.wasm/emscripten.cpp
+
+      - name: Build official browser target
+        shell: bash
+        run: |
+          set -euxo pipefail
+          cd /tmp/whisper.cpp
+          mkdir build-em
+          cd build-em
+          emcmake cmake .. -DWHISPER_BUILD_TESTS=OFF -DWHISPER_BUILD_EXAMPLES=ON -DWHISPER_BUILD_SERVER=OFF
+          cmake --build . --target libmain --parallel 2
+
+      - name: Verify and stage patched browser files
+        shell: bash
+        run: |
+          set -euxo pipefail
+          SRC=/tmp/whisper.cpp/build-em/bin
+          OUT="$GITHUB_WORKSPACE/whisper-wasm-returntext-artifact"
+
+          test -s "$SRC/libmain.js"
+          test -s "$SRC/whisper.wasm/main.js"
+          test -s "$SRC/whisper.wasm/index.html"
+          test -s "$SRC/whisper.wasm/helpers.js"
+
+          mkdir -p "$OUT/whisper.wasm"
+          cp "$SRC/libmain.js" "$OUT/"
+          cp "$SRC/whisper.wasm/main.js" "$OUT/whisper.wasm/"
+          cp "$SRC/whisper.wasm/index.html" "$OUT/whisper.wasm/"
+          cp "$SRC/whisper.wasm/helpers.js" "$OUT/whisper.wasm/"
+
+          grep -q 'get_transcribed' "$OUT/libmain.js"
+
+          echo "Patched browser build files:"
+          find "$OUT" -type f -printf '%P (%s bytes)\n' | sort
+
+      - name: Upload patched WASM artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: green-karaoke-whisper-returntext-${{ github.run_number }}
+          path: whisper-wasm-returntext-artifact/
+          if-no-files-found: error
+          retention-days: 14
