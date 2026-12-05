@@ -1,1 +1,204 @@
 
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#102019">
+<title>GREEN KARAOKE – COI iPhone Test</title>
+<style>
+:root {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  color: #18251d;
+  background: #f2f5f2;
+}
+body {
+  margin: 0;
+  padding: 20px;
+}
+main {
+  max-width: 680px;
+  margin: auto;
+}
+h1 {
+  color: #168447;
+}
+p {
+  line-height: 1.45;
+}
+.row {
+  background: #fff;
+  border-radius: 13px;
+  padding: 15px;
+  margin: 10px 0;
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: center;
+}
+.ok {
+  color: #168447;
+}
+.bad {
+  color: #bd3d2e;
+}
+button {
+  width: 100%;
+  border: 0;
+  border-radius: 12px;
+  padding: 16px;
+  margin: 8px 0;
+  background: #168447;
+  color: #fff;
+  font-size: 17px;
+}
+#ytbox {
+  background: #fff;
+  border-radius: 12px;
+  padding: 12px;
+  margin-top: 12px;
+}
+#player {
+  width: 100%;
+  aspect-ratio: 16/9;
+}
+small {
+  color: #526158;
+}
+</style>
+</head>
+
+<body>
+<main>
+
+<h1>GREEN KARAOKE</h1>
+<h2>Whisper – iPhone-Kompatibilität</h2>
+
+<p>
+Separater Techniktest. Die bestehende Karaoke-App
+und ihr Service Worker werden nicht verändert.
+</p>
+
+<div id="results"></div>
+
+<button id="mic">Mikrofon testen</button>
+
+<div id="micresult" class="row">
+Mikrofontest noch nicht gestartet.
+</div>
+
+<div id="ytbox">
+<b>YouTube-Einbettungstest</b>
+
+<div id="ytstatus" class="row">
+YouTube-Test wird vorbereitet …
+</div>
+
+<div id="player"></div>
+</div>
+
+<p>
+<small>
+Wenn sich die Seite nach dem ersten Öffnen einmal neu lädt,
+ist das für die Einrichtung des isolierten Testbereichs normal.
+</small>
+</p>
+
+</main>
+
+<script>
+(() => {
+ const out = document.getElementById("results");
+
+ const add = (name, ok) => {
+   const r = document.createElement("div");
+   r.className = "row";
+
+   const a = document.createElement("span");
+   a.textContent = name;
+
+   const b = document.createElement("b");
+   b.textContent = ok ? "VERFÜGBAR" : "NICHT VERFÜGBAR";
+   b.className = ok ? "ok" : "bad";
+
+   r.append(a, b);
+   out.append(r);
+ };
+
+ add("HTTPS / Sicherer Kontext", window.isSecureContext);
+ add("Cross-Origin Isolation", window.crossOriginIsolated === true);
+ add("SharedArrayBuffer", typeof SharedArrayBuffer !== "undefined");
+ add("WebAssembly", typeof WebAssembly === "object");
+ add("Web Worker", typeof Worker !== "undefined");
+ add("Mikrofon API", !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia));
+ add("MediaRecorder", typeof MediaRecorder !== "undefined");
+ add("Web Audio", !!(window.AudioContext || window.webkitAudioContext));
+ add("Service Worker aktiv", !!(navigator.serviceWorker && navigator.serviceWorker.controller));
+})();
+
+document.getElementById("mic").addEventListener("click", async () => {
+ const el = document.getElementById("micresult");
+
+ try {
+   const s = await navigator.mediaDevices.getUserMedia({ audio: true });
+   s.getTracks().forEach(t => t.stop());
+
+   el.textContent =
+     "MIKROFON: ERFOLGREICH – Zugriff erlaubt; Mikrofon danach wieder freigegeben.";
+
+ } catch (e) {
+   el.textContent = "MIKROFON: FEHLER – " + e.name + ": " + e.message;
+ }
+});
+
+window.onYouTubeIframeAPIReady = () => {
+ new YT.Player("player", {
+   width: "100%",
+   height: "220",
+   videoId: "M7lc1UVf-VE",
+
+   events: {
+     onReady: () => {
+       document.getElementById("ytstatus").textContent =
+         "YOUTUBE: PLAYER BEREIT";
+     },
+
+     onError: e => {
+       document.getElementById("ytstatus").textContent =
+         "YOUTUBE: FEHLER – Code " + e.data;
+     }
+   }
+ });
+};
+
+const tag = document.createElement("script");
+tag.src = "https://www.youtube.com/iframe_api";
+
+tag.onerror = () => {
+ document.getElementById("ytstatus").textContent =
+   "YOUTUBE: API NICHT GELADEN";
+};
+
+document.head.appendChild(tag);
+
+(async () => {
+ if (!("serviceWorker" in navigator)) return;
+
+ try {
+   await navigator.serviceWorker.register("./coi-sw.js");
+   await navigator.serviceWorker.ready;
+
+   if (!navigator.serviceWorker.controller) {
+     location.reload();
+   }
+
+ } catch (e) {
+   const p = document.createElement("p");
+   p.textContent = "Service Worker Fehler: " + e.message;
+   document.querySelector("main").append(p);
+ }
+})();
+</script>
+
+</body>
+</html>
