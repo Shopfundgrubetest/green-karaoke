@@ -484,6 +484,19 @@ function drawTropicalScene(ctx,w,h,now,scene) {
   drawPalm(ctx,-15,h*.39,1.0,.045*Math.sin(phase*.7));
   drawPalm(ctx,w+22,h*.52,.56,-.05*Math.sin(phase*.6+1));
 }
+function drawPortraitCover(ctx,source,w,h,mirror=true) {
+  const sw=source.videoWidth||source.naturalWidth||source.width;
+  const sh=source.videoHeight||source.naturalHeight||source.height;
+  if(!sw||!sh)return;
+  const targetRatio=w/h,sourceRatio=sw/sh;
+  let sx=0,sy=0,cw=sw,ch=sh;
+  if(sourceRatio>targetRatio){cw=sh*targetRatio;sx=(sw-cw)/2;}
+  else{ch=sw/targetRatio;sy=(sh-ch)/2;}
+  ctx.save();
+  if(mirror){ctx.translate(w,0);ctx.scale(-1,1);}
+  ctx.drawImage(source,sx,sy,cw,ch,0,0,w,h);
+  ctx.restore();
+}
 function renderCompositedFrame(now) {
   const canvas=$("karaokeCanvas"),preview=$("cameraPreview");
   if(!canvas||!preview||!cameraStream)return;
@@ -493,14 +506,17 @@ function renderCompositedFrame(now) {
     if(next!==backgroundSceneIndex){backgroundSceneIndex=next;status("backgroundStatus","Szene "+(next+1)+" von 4 – der tropische Hintergrund wechselt automatisch.");}
     drawTropicalScene(ctx,w,h,now,backgroundSceneIndex);
     if(segmentationMask&&personCanvas){
-      personContext.clearRect(0,0,w,h);personContext.save();personContext.translate(w,0);personContext.scale(-1,1);personContext.drawImage(preview,0,0,w,h);personContext.restore();
-      personContext.globalCompositeOperation="destination-in";personContext.drawImage(segmentationMask,0,0,w,h);personContext.globalCompositeOperation="source-over";
+      personContext.clearRect(0,0,w,h);
+      drawPortraitCover(personContext,preview,w,h,true);
+      personContext.globalCompositeOperation="destination-in";
+      drawPortraitCover(personContext,segmentationMask,w,h,true);
+      personContext.globalCompositeOperation="source-over";
       ctx.drawImage(personCanvas,0,0,w,h);
     } else {
-      ctx.save();ctx.translate(w,0);ctx.scale(-1,1);ctx.drawImage(preview,0,0,w,h);ctx.restore();
+      drawPortraitCover(ctx,preview,w,h,true);
     }
   } else {
-    ctx.save();ctx.translate(w,0);ctx.scale(-1,1);ctx.drawImage(preview,0,0,w,h);ctx.restore();
+    drawPortraitCover(ctx,preview,w,h,true);
   }
 }
 function drawKaraokeFrame(now=performance.now()) {
