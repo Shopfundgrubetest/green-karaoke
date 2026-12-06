@@ -3,7 +3,7 @@
 "use strict";
 
 /*
- * GREEN KARAOKE – Test 0.2.8
+ * GREEN KARAOKE – Test 0.3.0
  * Kamera + Mikrofon + Liedtext-Overlay + Aufnahme.
  * YouTube-Audio wird nicht direkt abgegriffen: Das Mikrofon nimmt den
  * Ton auf, der aus dem iPhone-Lautsprecher kommt.
@@ -477,7 +477,7 @@ async function ensureMicrophone() {
   }
   status("recordStatus", "Bitte den Mikrofonzugriff erlauben …");
   micStream = await navigator.mediaDevices.getUserMedia({
-    audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+    audio: { echoCancellation: false, noiseSuppression: true, autoGainControl: false },
     video: false
   });
   const track = micStream.getAudioTracks()[0];
