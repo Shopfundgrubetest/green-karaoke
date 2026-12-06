@@ -43,8 +43,6 @@ let autoSyncedTrackKey = "";
 let isStarting = false;
 let selfieSegmenter = null;
 let segmentationMask = null;
-let segmentationMaskCanvas = null;
-let segmentationMaskContext = null;
 let segmentationBusy = false;
 let lastSegmentationAt = 0;
 let personCanvas = null;
@@ -507,11 +505,11 @@ function renderCompositedFrame(now) {
     const elapsed=(now-backgroundSceneStart)/1000, next=Math.floor(elapsed/18)%tropicalScenes.length;
     if(next!==backgroundSceneIndex){backgroundSceneIndex=next;status("backgroundStatus","Szene "+(next+1)+" von 4 – der tropische Hintergrund wechselt automatisch.");}
     drawTropicalScene(ctx,w,h,now,backgroundSceneIndex);
-    if(segmentationMaskCanvas&&personCanvas){
+    if(segmentationMask&&personCanvas){
       personContext.clearRect(0,0,w,h);
       drawPortraitCover(personContext,preview,w,h,true);
       personContext.globalCompositeOperation="destination-in";
-      personContext.drawImage(segmentationMaskCanvas,0,0,w,h);
+      drawPortraitCover(personContext,segmentationMask,w,h,true);
       personContext.globalCompositeOperation="source-over";
       ctx.drawImage(personCanvas,0,0,w,h);
     } else {
@@ -541,30 +539,12 @@ async function prepareTropicalBackground() {
     // Il modello generalista segue meglio una persona in primo piano in formato verticale.
     selfieSegmenter.setOptions({modelSelection:0});
     selfieSegmenter.onResults(results=>{
-      segmentationMask=results.segmentationMask;
-      if(!segmentationMaskCanvas||!segmentationMaskContext||!segmentationMask)return;
-      const w=segmentationMaskCanvas.width,h=segmentationMaskCanvas.height;
-      segmentationMaskContext.clearRect(0,0,w,h);
-      drawPortraitCover(segmentationMaskContext,segmentationMask,w,h,true);
-      // La maschera MediaPipe è in scala di grigi: convertiamo la luminosità in
-      // trasparenza (non l'alpha originale), con soglia morbida per non tagliare viso/capelli.
-      const frame=segmentationMaskContext.getImageData(0,0,w,h);
-      const pixels=frame.data;
-      for(let i=0;i<pixels.length;i+=4){
-        const confidence=(pixels[i]+pixels[i+1]+pixels[i+2])/(3*255);
-        let alpha=Math.max(0,Math.min(1,(confidence-0.12)/0.48));
-        alpha=alpha*alpha*(3-2*alpha);
-        pixels[i]=255;pixels[i+1]=255;pixels[i+2]=255;pixels[i+3]=Math.round(alpha*255);
-      }
-      segmentationMaskContext.putImageData(frame,0,0);
+      // Usa direttamente la maschera alpha nativa di MediaPipe.
+      // Evita la conversione RGB->alpha che produceva trasparenze e bande sul soggetto.
+      segmentationMask=results.segmentationMask||null;
     });
   }
   if(!personCanvas){personCanvas=document.createElement("canvas");personCanvas.width=720;personCanvas.height=1280;personContext=personCanvas.getContext("2d");}
-  if(!segmentationMaskCanvas){
-    segmentationMaskCanvas=document.createElement("canvas");
-    segmentationMaskCanvas.width=720;segmentationMaskCanvas.height=1280;
-    segmentationMaskContext=segmentationMaskCanvas.getContext("2d",{willReadFrequently:true});
-  }
   backgroundSceneStart=performance.now();backgroundSceneIndex=0;
   status("backgroundStatus","Ritaglio persona pronto. Quattro scene tropicali animate si alterneranno ogni 18 secondi.");
 }
