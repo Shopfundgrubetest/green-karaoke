@@ -415,6 +415,7 @@ async function startCamera() {
       }
     });
 
+    await ensureMicrophone();
     const preview = $("cameraPreview");
     preview.srcObject = cameraStream;
     preview.hidden = false;
@@ -425,7 +426,7 @@ async function startCamera() {
     drawKaraokeFrame();
 
     status("cameraStatus",
-      "Frontkamera bereit. Das Mikrofon wird beim Start der Aufnahme separat freigegeben.");
+      "Frontkamera und Mikrofon bereit. Du kannst jetzt START drücken.");
     return true;
   } catch (error) {
     if (cameraStream) cameraStream.getTracks().forEach(track => track.stop());
@@ -580,7 +581,9 @@ async function startKaraokeRecording() {
       return;
     }
 
-    await ensureMicrophone();
+    if (!micStream?.getAudioTracks().some(track => track.readyState === "live" && track.enabled)) {
+      throw new Error("Bitte zuerst Frontkamera starten und den Mikrofonzugriff erlauben.");
+    }
     startRecording();
 
     if (!startMusic()) {
@@ -600,9 +603,11 @@ async function startKaraokeRecording() {
 }
 
 click("karaokeStart", startKaraokeRecording);
-click("recordStart", async () => {
+click("recordStart", () => {
   try {
-    await ensureMicrophone();
+    if (!micStream?.getAudioTracks().some(track => track.readyState === "live" && track.enabled)) {
+      throw new Error("Bitte zuerst Frontkamera starten und den Mikrofonzugriff erlauben.");
+    }
     startRecording();
     if (!startMusic()) status("karaokeStatus", "Aufnahme läuft. Musik noch nicht gestartet.");
   } catch (error) {
