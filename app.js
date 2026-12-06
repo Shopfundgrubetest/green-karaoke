@@ -211,7 +211,7 @@ async function autoLoadSyncedLyrics() {
   status("karaokeStatus", "Cerco automaticamente un testo sincronizzato …");
   try {
     const response = await fetch("https://lrclib.net/api/search?q=" + encodeURIComponent(query), {
-      headers: { "X-User-Agent": "GREEN-KARAOKE/0.5.0 (https://github.com/Shopfundgrubetest/green-karaoke)" }
+      headers: { "X-User-Agent": "GREEN-KARAOKE/0.5.2 (https://github.com/Shopfundgrubetest/green-karaoke)" }
     });
     if (!response.ok) throw new Error(response.status === 429 ? "Servizio testi temporaneamente limitato. Riprova più tardi." : "Nessun risultato sincronizzato disponibile al momento.");
     const results = await response.json();
