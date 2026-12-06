@@ -5,3 +5,21 @@ label{display:block;font-weight:750;margin-top:10px}
 .youtube-player{width:100%;aspect-ratio:16/9;background:#000;border-radius:12px;display:flex;align-items:center;justify-content:center;color:#a7b9ae;overflow:hidden;text-align:center;padding:12px}.youtube-player iframe{width:100%;height:100%;border:0}.filebox a{display:inline-block;color:#25cf83;font-weight:800;margin-top:12px}
 
 .camera-source{position:absolute!important;width:2px!important;height:2px!important;opacity:0!important;pointer-events:none!important;left:-10px!important;top:-10px!important}.karaoke-canvas{display:block;width:100%;max-width:420px;height:auto;aspect-ratio:9/16;object-fit:cover;border-radius:14px;background:#081a20;margin:12px auto}.background-toggle{display:flex;align-items:center;gap:10px;margin:12px 0}.background-toggle input{width:20px;height:20px;accent-color:#25cf83}
+
+/* GREEN KARAOKE: modalità palco per registrazione schermo iPhone */
+.karaoke-stage{position:relative;isolation:isolate;width:min(100%,420px);aspect-ratio:9/16;margin:14px auto;background:#07120e;overflow:hidden;border-radius:16px}
+#tropicalStageCanvas,.stage-person-layer{position:absolute;inset:0;width:100%;height:100%;display:block}
+#tropicalStageCanvas{z-index:0}
+.youtube-stage-slot{position:absolute;z-index:1;left:0;right:0;top:22%;width:100%;aspect-ratio:16/9;background:#000;overflow:hidden}
+.youtube-stage-slot .youtube-player{width:100%;height:100%;aspect-ratio:auto;border-radius:0;padding:0}
+.youtube-stage-slot .youtube-player iframe{display:block;width:100%;height:100%}
+.stage-person-layer{z-index:2;pointer-events:none}
+.stage-lyrics{position:absolute;z-index:3;left:5%;right:5%;bottom:5%;padding:10px 12px;border-radius:12px;background:rgba(0,0,0,.48);color:#fff;text-align:center;font-size:clamp(15px,4vw,22px);font-weight:850;text-shadow:0 2px 5px #000;min-height:2.4em;display:flex;align-items:center;justify-content:center}
+.stage-placeholder{padding:12px;color:#fff;text-align:center;font-size:13px}
+.stage-actions{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+body.stage-fullscreen{overflow:hidden}
+body.stage-fullscreen header,body.stage-fullscreen main>section:not(:has(#karaokeStage)),body.stage-fullscreen footer{display:none!important}
+body.stage-fullscreen main{position:fixed;inset:0;z-index:9999;max-width:none;width:100%;height:100dvh;padding:0;margin:0;background:#000}
+body.stage-fullscreen main>section:has(#karaokeStage){position:absolute;inset:0;margin:0;padding:0;border:0;border-radius:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#000}
+body.stage-fullscreen #karaokeStage{width:min(100vw,56.25dvh);height:min(100dvh,177.78vw);max-width:none;max-height:none;margin:0;border-radius:0}
+body.stage-fullscreen #cameraPreview,body.stage-fullscreen .filebox,body.stage-fullscreen #startCamera,body.stage-fullscreen #stopCamera,body.stage-fullscreen #cameraStatus,body.stage-fullscreen .stage-actions,body.stage-fullscreen .stage-actions~.small{display:none!important}
