@@ -326,7 +326,7 @@ function syncLyrics() {
   const playbackTime = currentMusicTime();
   // Le righe LRC risultavano circa un secondo in anticipo rispetto all'audio.
   // Ritardiamo la comparsa del testo di 2,0 s: un secondo aggiuntivo dopo il feedback di prova.
-  const LYRICS_SYNC_DELAY_SECONDS = 2.0;
+  const LYRICS_SYNC_DELAY_SECONDS = 1.0;
   const time = Math.max(0, playbackTime - LYRICS_SYNC_DELAY_SECONDS);
   let index = -1;
 
