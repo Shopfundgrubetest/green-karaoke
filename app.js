@@ -31,6 +31,7 @@ let recordingStream = null;
 let recordingChunks = [];
 let recordingUrl = null;
 let lyrics = [];
+let lyricsSourceDuration = 0;
 let plainLines = [];
 let mediaUrl = null;
 let animationFrame = null;
@@ -231,23 +232,27 @@ async function autoLoadSyncedLyrics() {
     const results = await response.json();
     if (!Array.isArray(results) || !results.length) throw new Error("Non ho trovato una versione con tempi di sincronizzazione per questo brano.");
     const tokens = normalizeTrackText(query).split(/\s+/).filter(token => token.length > 1);
-    const duration = currentMusicDuration();
+    const targetDuration = currentMusicDuration();
     const candidates = results.filter(item => {
       if (typeof item.syncedLyrics !== "string" || parseLrc(item.syncedLyrics).length < 8) return false;
       if (!isRossettoKaraoke) return true;
       const track = normalizeTrackText(item.trackName);
       const artist = normalizeTrackText(item.artistName);
-      const trackExact = track === "rossetto e caffe";
-      const artistExact = artist.includes("sal da vinci");
-      const durationExact = Number.isFinite(item.duration) && Math.abs(item.duration - 192) <= 8;
-      return trackExact && artistExact && durationExact;
+      // Titolo e interprete devono essere quelli esatti; la durata non è
+      // fissata a 192 s: viene confrontata con il player YouTube reale.
+      return track === "rossetto e caffe" &&
+        artist.includes("sal da vinci") &&
+        Number.isFinite(item.duration) && item.duration > 0;
     }).map(item => {
       const track = normalizeTrackText(item.trackName);
       const combined = track + " " + normalizeTrackText(item.artistName);
       const overlap = tokens.length ? tokens.filter(token => combined.includes(token)).length / tokens.length : 0;
       const exact = track && normalizeTrackText(query).includes(track) ? 0.35 : 0;
-      const durationScore = duration > 0 && Number.isFinite(item.duration) ? Math.max(0, 0.25 - Math.abs(item.duration - duration) * 0.04) : 0;
-      return { item, score: overlap + exact + durationScore };
+      const durationDifference = targetDuration > 0 && Number.isFinite(item.duration)
+        ? Math.abs(item.duration - targetDuration) : 0;
+      const durationScore = targetDuration > 0
+        ? Math.max(0, 0.35 - durationDifference * 0.025) : 0;
+      return { item, score: overlap + exact + durationScore, durationDifference };
     }).sort((x, y) => y.score - x.score);
     if (!candidates.length || (!isRossettoKaraoke && candidates[0].score < 0.25)) {
       throw new Error(isRossettoKaraoke
@@ -255,6 +260,7 @@ async function autoLoadSyncedLyrics() {
         : "Nessuna corrispondenza affidabile con testi sincronizzati trovata.");
     }
     const chosen = candidates[0].item;
+    lyricsSourceDuration = Number(chosen.duration) || 0;
     const timed = parseLrc(chosen.syncedLyrics);
     if (!timed.length) throw new Error("Il testo trovato non contiene tempi utilizzabili.");
     $("lyricsText").value = chosen.syncedLyrics;
@@ -333,7 +339,7 @@ function renderLyrics() {
   updateSyncControls();
 }
 
-click("showLyrics", () => { renderLyrics(); updateSyncControls(); autoLoadSyncedLyrics(); });
+click("showLyrics", () => { lyricsSourceDuration = 0; renderLyrics(); updateSyncControls(); autoLoadSyncedLyrics(); });
 
 function syncLyrics() {
   const total = lyrics.length || plainLines.length;
@@ -342,8 +348,13 @@ function syncLyrics() {
   // Ripristino della temporizzazione della versione 0.5.2, che usava
   // il ritardo di un secondo confermato prima delle modifiche recenti.
   const playbackTime = currentMusicTime();
+  const targetDuration = currentMusicDuration();
+  // Allinea la scala temporale dell'LRC alla durata effettiva del video
+  // karaoke: evita che un piccolo scarto di velocità accumuli ritardo nel brano.
+  const durationScale = lyrics.length && lyricsSourceDuration > 0 &&
+    targetDuration > 0 ? lyricsSourceDuration / targetDuration : 1;
   const LYRICS_SYNC_DELAY_SECONDS = 1.0;
-  const time = Math.max(0, playbackTime - LYRICS_SYNC_DELAY_SECONDS);
+  const time = Math.max(0, playbackTime * durationScale - LYRICS_SYNC_DELAY_SECONDS);
   let index = -1;
 
   if (lyrics.length) {
@@ -398,6 +409,7 @@ $("lyricsInput")?.addEventListener("change", async event => {
   if (!file) return;
   try {
     $("lyricsName").textContent = file.name;
+    lyricsSourceDuration = 0;
     $("lyricsText").value = await file.text();
     renderLyrics();
   } catch (error) {
