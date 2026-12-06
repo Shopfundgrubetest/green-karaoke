@@ -872,6 +872,8 @@ function startRecording() {
     download.hidden = false;
     const exportButton = $("recordExport");
     if (exportButton) exportButton.hidden = false;
+    const stageExportButton = $("stageRecordExport");
+    if (stageExportButton) stageExportButton.hidden = false;
 
     status("recordStatus",
       "Aufnahme fertig. Tippe auf „In Fotos auf dem iPhone speichern“ und wähle im iOS-Menü „Video sichern“ oder „In Fotos sichern“, falls angeboten.");
