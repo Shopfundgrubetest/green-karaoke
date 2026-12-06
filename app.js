@@ -3,7 +3,7 @@
 "use strict";
 
 /*
- * GREEN KARAOKE – Test 0.3.0
+ * GREEN KARAOKE – Test 0.3.1
  * Kamera + Mikrofon + Liedtext-Overlay + Aufnahme.
  * YouTube-Audio wird nicht direkt abgegriffen: Das Mikrofon nimmt den
  * Ton auf, der aus dem iPhone-Lautsprecher kommt.
@@ -364,6 +364,8 @@ function drawKaraokeFrame() {
   const width = canvas.width;
   const height = canvas.height;
 
+  // Solo immagine della fotocamera: il testo resta in un'unica area,
+  // lyricsDisplay. Il player YouTube incorporato rimane invariato.
   context.save();
   context.translate(width, 0);
   context.scale(-1, 1);
@@ -371,25 +373,6 @@ function drawKaraokeFrame() {
     context.drawImage(preview, 0, 0, width, height);
   } catch (error) {}
   context.restore();
-
-  let visibleLines = [];
-  const allLines = lyrics.length ? lyrics.map(line => line.text) : plainLines;
-  const current = Math.max(0, activeLyricIndex);
-  const start = Math.max(0, Math.min(current - 1, allLines.length - 3));
-  visibleLines = allLines.slice(start, start + 3);
-
-  context.fillStyle = "rgba(0,0,0,0.72)";
-  context.fillRect(14, height - 270, width - 28, 250);
-  context.textAlign = "center";
-  context.textBaseline = "middle";
-  context.font = "bold 30px -apple-system, BlinkMacSystemFont, Arial, sans-serif";
-
-  visibleLines.forEach((line, index) => {
-    const isCurrent = index === (activeLyricIndex < 0 ? 0 : Math.min(1, activeLyricIndex - Math.max(0, activeLyricIndex - 1)));
-    context.fillStyle = isCurrent ? "#35e69a" : "#ffffff";
-    const text = String(line || "").slice(0, 44);
-    context.fillText(text, width / 2, height - 220 + index * 72, width - 56);
-  });
 
   animationFrame = requestAnimationFrame(drawKaraokeFrame);
 }
@@ -568,7 +551,7 @@ function startRecording() {
   recorder.start();
   if ($("recordStart")) $("recordStart").disabled = true;
   if ($("recordStop")) $("recordStop").disabled = false;
-  status("recordStatus", "Aufnahme läuft: Video, Liedtext und Mikrofon.");
+  status("recordStatus", "Aufnahme läuft: Kameravideo und Mikrofon.");
 }
 
 async function startKaraokeRecording() {
