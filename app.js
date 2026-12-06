@@ -870,9 +870,11 @@ function startRecording() {
       ? "green-karaoke.mp4"
       : "green-karaoke.webm";
     download.hidden = false;
+    const exportButton = $("recordExport");
+    if (exportButton) exportButton.hidden = false;
 
     status("recordStatus",
-      "Aufnahme fertig. Tippe auf „Aufnahme speichern“ und wähle „In Fotos sichern“, falls angeboten.");
+      "Aufnahme fertig. Tippe auf „In Fotos auf dem iPhone speichern“ und wähle im iOS-Menü „Video sichern“ oder „In Fotos sichern“, falls angeboten.");
 
     if (recordingStream) {
       recordingStream.getVideoTracks().forEach(track => track.stop());
@@ -955,6 +957,32 @@ click("recordStart", () => {
     if (!startMusic()) status("karaokeStatus", "Aufnahme läuft. Musik noch nicht gestartet.");
   } catch (error) {
     status("recordStatus", "Aufnahme nicht möglich: " + error.message);
+  }
+});
+click("recordExport", async () => {
+  if (!recordingUrl || !recordingChunks.length) {
+    status("recordStatus", "Nessuna registrazione pronta per l'esportazione.");
+    return;
+  }
+  const type = recorder?.mimeType || recordingChunks[0]?.type || "video/mp4";
+  const extension = type.includes("mp4") ? "mp4" : type.includes("quicktime") ? "mov" : "webm";
+  const file = new File(recordingChunks, "green-karaoke." + extension, { type });
+  try {
+    if (navigator.canShare && navigator.canShare({ files: [file] }) && navigator.share) {
+      await navigator.share({ files: [file], title: "GREEN KARAOKE" });
+      status("recordStatus", "Menu di condivisione iPhone aperto. Seleziona «Salva video» o «Salva in Foto» per inserirlo nella galleria.");
+    } else {
+      const link = $("recordDownload");
+      link.hidden = false;
+      link.click();
+      status("recordStatus", "Condivisione file non supportata da questo browser. È stato avviato il download: apri il file e usa Condividi > Salva video, se disponibile.");
+    }
+  } catch (error) {
+    if (error?.name === "AbortError") {
+      status("recordStatus", "Esportazione annullata. Il video è ancora pronto: puoi riprovare.");
+    } else {
+      status("recordStatus", "Esportazione non riuscita: " + (error?.message || "errore iOS") + ". Il download resta disponibile.");
+    }
   }
 });
 click("recordStop", stopRecorder);
