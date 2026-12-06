@@ -696,8 +696,16 @@ function updateSyncControls() {
 }
 
 click("syncLearnStart", () => {
-  if (!plainLines.length || lyrics.length) {
-    status("syncStatus", "Inserisci prima un testo normale, non un file LRC.");
+  // Per la versione karaoke specifica, consenti di sostituire i tempi LRC
+  // della registrazione originale con tempi rilevati direttamente sul player scelto.
+  if (lyrics.length) {
+    plainLines = lyrics.map(line => line.text).filter(Boolean);
+    lyrics = [];
+    $("lyricsText").value = plainLines.join("\n");
+    renderLyrics();
+  }
+  if (!plainLines.length) {
+    status("syncStatus", "Inserisci o carica prima il testo del brano.");
     return;
   }
   learnedTimes = [];
@@ -711,7 +719,7 @@ click("syncLearnStart", () => {
     return;
   }
   updateSyncControls();
-  status("syncStatus", "Brano in riproduzione. Tocca «Segna prossima riga» all'inizio di ogni frase cantata.");
+  status("syncStatus", "Sincronizzazione personalizzata avviata. Tocca «Segna prossima riga» esattamente quando senti iniziare ogni frase.");
 });
 
 click("syncMarkLine", () => {
