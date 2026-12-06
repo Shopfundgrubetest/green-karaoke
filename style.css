@@ -40,3 +40,8 @@ body.stage-fullscreen .stage-actions{display:flex!important;position:fixed;top:e
 
 /* 0.6.11: esportazione rapida direttamente sopra il testo sul palco */
 .stage-record-export{position:absolute;z-index:5;left:50%;bottom:calc(5% + 4.2em);transform:translateX(-50%);width:max-content;max-width:90%;font-size:12px;padding:10px 14px;box-shadow:0 3px 14px rgba(0,0,0,.5);white-space:nowrap}
+
+
+/* 0.6.13: sorgente YouTube senza riquadro visibile; palco e controlli subito sotto il link */
+.youtube-audio-source{position:fixed!important;left:-220px!important;top:0!important;width:200px!important;height:200px!important;overflow:hidden!important;opacity:0!important;pointer-events:none!important;z-index:-1!important}
+.youtube-audio-source iframe{width:200px!important;height:200px!important;border:0!important}
