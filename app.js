@@ -25,11 +25,13 @@ let yt = null;
 let ytReady = false;
 let videoId = null;
 let cameraStream = null;
+let micStream = null;
 let recorder = null;
 let recordingStream = null;
 let recordingChunks = [];
 let recordingUrl = null;
 let lyrics = [];
+let plainLines = [];
 let mediaUrl = null;
 let animationFrame = null;
 let activeLyricIndex = -1;
@@ -189,11 +191,24 @@ function currentMusicTime() {
   if (ytReady && yt?.getCurrentTime) {
     try { return yt.getCurrentTime() || 0; } catch (error) {}
   }
-
   const audio = $("audioPlayer");
   const video = $("videoPlayer");
   if (audio && !audio.hidden) return audio.currentTime || 0;
   if (video && !video.hidden) return video.currentTime || 0;
+  return 0;
+}
+
+function currentMusicDuration() {
+  if (ytReady && yt?.getDuration) {
+    try {
+      const duration = yt.getDuration();
+      if (Number.isFinite(duration) && duration > 0) return duration;
+    } catch (error) {}
+  }
+  const audio = $("audioPlayer");
+  const video = $("videoPlayer");
+  if (audio && !audio.hidden && Number.isFinite(audio.duration) && audio.duration > 0) return audio.duration;
+  if (video && !video.hidden && Number.isFinite(video.duration) && video.duration > 0) return video.duration;
   return 0;
 }
 
@@ -203,6 +218,7 @@ function renderLyrics() {
 
   const raw = value("lyricsText");
   lyrics = parseLrc(raw);
+  plainLines = lyrics.length ? [] : raw.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
   box.replaceChildren();
   activeLyricIndex = -1;
 
@@ -212,43 +228,45 @@ function renderLyrics() {
     return;
   }
 
-  if (lyrics.length) {
-    lyrics.forEach((line, index) => {
-      const row = document.createElement("div");
-      row.dataset.index = String(index);
-      row.textContent = line.text || "…";
-      box.append(row);
-    });
-    status("karaokeStatus", "LRC-Text geladen. Die Zeilen werden mit der Musik synchronisiert.");
-    syncLyrics();
-    return;
-  }
-
-  raw.split(/\r?\n/).forEach(line => {
+  const rows = lyrics.length ? lyrics.map(line => line.text || "…") : plainLines;
+  rows.forEach((line, index) => {
     const row = document.createElement("div");
+    row.dataset.index = String(index);
     row.textContent = line;
     box.append(row);
   });
-  status("karaokeStatus", "Text angezeigt. Für automatische Synchronisierung benötigst du eine LRC-Datei mit Zeitangaben.");
+
+  status("karaokeStatus", lyrics.length
+    ? "LRC-Text geladen. Zeilengenaue Synchronisierung aktiv."
+    : "Liedtext geladen. Automatischer Karaoke-Textlauf wird mit der Musikdauer berechnet.");
+  syncLyrics();
 }
 
 click("showLyrics", renderLyrics);
 
 function syncLyrics() {
-  if (!lyrics.length) return;
+  const total = lyrics.length || plainLines.length;
+  if (!total) return;
 
   const time = currentMusicTime();
   let index = -1;
-  lyrics.forEach((line, i) => {
-    if (line.time <= time) index = i;
-  });
+
+  if (lyrics.length) {
+    for (let i = 0; i < lyrics.length; i++) {
+      if (lyrics[i].time <= time) index = i;
+      else break;
+    }
+  } else if (plainLines.length) {
+    const duration = currentMusicDuration();
+    const secondsPerLine = duration > 0 ? duration / plainLines.length : 4;
+    index = Math.min(plainLines.length - 1, Math.floor(time / Math.max(secondsPerLine, 1)));
+  }
 
   if (index === activeLyricIndex) return;
   activeLyricIndex = index;
 
   const box = $("lyricsDisplay");
   if (!box) return;
-
   box.querySelectorAll("[data-index]").forEach((row, i) => {
     row.classList.toggle("active", i === index);
   });
@@ -354,15 +372,11 @@ function drawKaraokeFrame() {
   } catch (error) {}
   context.restore();
 
-  const rawLines = value("lyricsText").split(/\r?\n/).filter(Boolean);
   let visibleLines = [];
-
-  if (lyrics.length) {
-    const start = Math.max(0, activeLyricIndex < 0 ? 0 : activeLyricIndex - 1);
-    visibleLines = lyrics.slice(start, start + 3).map(line => line.text);
-  } else {
-    visibleLines = rawLines.slice(0, 3);
-  }
+  const allLines = lyrics.length ? lyrics.map(line => line.text) : plainLines;
+  const current = Math.max(0, activeLyricIndex);
+  const start = Math.max(0, Math.min(current - 1, allLines.length - 3));
+  visibleLines = allLines.slice(start, start + 3);
 
   context.fillStyle = "rgba(0,0,0,0.72)";
   context.fillRect(14, height - 270, width - 28, 250);
@@ -371,9 +385,7 @@ function drawKaraokeFrame() {
   context.font = "bold 30px -apple-system, BlinkMacSystemFont, Arial, sans-serif";
 
   visibleLines.forEach((line, index) => {
-    const isCurrent = lyrics.length
-      ? index === (activeLyricIndex < 0 ? 0 : 1)
-      : index === 0;
+    const isCurrent = index === (activeLyricIndex < 0 ? 0 : Math.min(1, activeLyricIndex - Math.max(0, activeLyricIndex - 1)));
     context.fillStyle = isCurrent ? "#35e69a" : "#ffffff";
     const text = String(line || "").slice(0, 44);
     context.fillText(text, width / 2, height - 220 + index * 72, width - 56);
@@ -396,11 +408,6 @@ async function startCamera() {
   try {
     status("cameraStatus", "Kamera und Mikrofon werden angefragt …");
     cameraStream = await navigator.mediaDevices.getUserMedia({
-      audio: {
-        echoCancellation: false,
-        noiseSuppression: false,
-        autoGainControl: false
-      },
       video: {
         facingMode: { ideal: "user" },
         width: { ideal: 1280 },
@@ -418,7 +425,7 @@ async function startCamera() {
     drawKaraokeFrame();
 
     status("cameraStatus",
-      "Frontkamera und Mikrofon bereit. Musik über den iPhone-Lautsprecher abspielen.");
+      "Frontkamera bereit. Das Mikrofon wird beim Start der Aufnahme separat freigegeben.");
     return true;
   } catch (error) {
     if (cameraStream) cameraStream.getTracks().forEach(track => track.stop());
@@ -462,22 +469,33 @@ function stopRecorder() {
   if (stopButton) stopButton.disabled = true;
 }
 
+async function ensureMicrophone() {
+  if (micStream?.getAudioTracks().some(track => track.readyState === "live" && track.enabled)) return true;
+  if (!navigator.mediaDevices?.getUserMedia) {
+    throw new Error("Mikrofonzugriff wird von diesem Browser nicht unterstützt. Bitte Safari über HTTPS verwenden.");
+  }
+  status("recordStatus", "Bitte den Mikrofonzugriff erlauben …");
+  micStream = await navigator.mediaDevices.getUserMedia({
+    audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+    video: false
+  });
+  const track = micStream.getAudioTracks()[0];
+  if (!track) throw new Error("Es wurde keine Mikrofonspur bereitgestellt.");
+  track.enabled = true;
+  status("recordStatus", "Mikrofon freigegeben: " + (track.label || "Audioeingang") + ".");
+  return true;
+}
+
 function makeRecordingStream() {
   const canvas = $("karaokeCanvas");
-  if (!canvas?.captureStream) {
-    throw new Error("Canvas-Aufnahme wird von diesem Browser nicht unterstützt.");
-  }
+  if (!canvas?.captureStream) throw new Error("Canvas-Aufnahme wird von diesem Browser nicht unterstützt.");
   if (!cameraStream) throw new Error("Bitte zuerst die Frontkamera starten.");
+  const audioTracks = micStream?.getAudioTracks().filter(track => track.readyState === "live" && track.enabled) || [];
+  if (!audioTracks.length) throw new Error("Mikrofonspur fehlt. Bitte Aufnahme erneut starten und Mikrofon erlauben.");
 
   const canvasStream = canvas.captureStream(30);
   const videoTracks = canvasStream.getVideoTracks();
-  const audioTracks = cameraStream.getAudioTracks();
-
-  if (!videoTracks.length || !audioTracks.length) {
-    canvasStream.getTracks().forEach(track => track.stop());
-    throw new Error("Video- oder Mikrofonspur fehlt.");
-  }
-
+  if (!videoTracks.length) throw new Error("Kameravideo fehlt.");
   return new MediaStream([...videoTracks, ...audioTracks]);
 }
 
@@ -499,12 +517,12 @@ function startRecording() {
     "video/webm"
   ];
   const mimeType = supportedTypes.find(type =>
-    MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(type));
+    typeof MediaRecorder.isTypeSupported === "function" && MediaRecorder.isTypeSupported(type));
+  const options = mimeType
+    ? { mimeType, videoBitsPerSecond: 1400000, audioBitsPerSecond: 128000 }
+    : { videoBitsPerSecond: 1400000, audioBitsPerSecond: 128000 };
 
-  recorder = new MediaRecorder(
-    recordingStream,
-    mimeType ? { mimeType, videoBitsPerSecond: 1800000 } : undefined
-  );
+  recorder = new MediaRecorder(recordingStream, options);
 
   recorder.ondataavailable = event => {
     if (event.data && event.data.size > 0) recordingChunks.push(event.data);
@@ -537,7 +555,7 @@ function startRecording() {
       "Aufnahme fertig. Tippe auf „Aufnahme speichern“ und wähle „In Fotos sichern“, falls angeboten.");
 
     if (recordingStream) {
-      recordingStream.getTracks().forEach(track => track.stop());
+      recordingStream.getVideoTracks().forEach(track => track.stop());
       recordingStream = null;
     }
     const startButton = $("recordStart");
@@ -546,7 +564,7 @@ function startRecording() {
     if (stopButton) stopButton.disabled = true;
   };
 
-  recorder.start(1000);
+  recorder.start();
   if ($("recordStart")) $("recordStart").disabled = true;
   if ($("recordStop")) $("recordStop").disabled = false;
   status("recordStatus", "Aufnahme läuft: Video, Liedtext und Mikrofon.");
@@ -562,6 +580,7 @@ async function startKaraokeRecording() {
       return;
     }
 
+    await ensureMicrophone();
     startRecording();
 
     if (!startMusic()) {
@@ -581,12 +600,11 @@ async function startKaraokeRecording() {
 }
 
 click("karaokeStart", startKaraokeRecording);
-click("recordStart", () => {
+click("recordStart", async () => {
   try {
+    await ensureMicrophone();
     startRecording();
-    if (!startMusic()) {
-      status("karaokeStatus", "Aufnahme läuft. Musik noch nicht gestartet.");
-    }
+    if (!startMusic()) status("karaokeStatus", "Aufnahme läuft. Musik noch nicht gestartet.");
   } catch (error) {
     status("recordStatus", "Aufnahme nicht möglich: " + error.message);
   }
@@ -605,6 +623,10 @@ click("stopCamera", () => {
   if (cameraStream) {
     cameraStream.getTracks().forEach(track => track.stop());
     cameraStream = null;
+  }
+  if (micStream) {
+    micStream.getTracks().forEach(track => track.stop());
+    micStream = null;
   }
   if (recordingStream) {
     recordingStream.getTracks().forEach(track => track.stop());
@@ -625,6 +647,7 @@ click("stopCamera", () => {
 
 window.addEventListener("beforeunload", () => {
   if (cameraStream) cameraStream.getTracks().forEach(track => track.stop());
+  if (micStream) micStream.getTracks().forEach(track => track.stop());
   if (recordingStream) recordingStream.getTracks().forEach(track => track.stop());
   if (mediaUrl) URL.revokeObjectURL(mediaUrl);
   if (recordingUrl) URL.revokeObjectURL(recordingUrl);
