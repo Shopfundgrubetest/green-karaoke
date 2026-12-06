@@ -1,0 +1,44 @@
+name: GREEN KARAOKE - Whisper iPhone Test Checks
+
+on:
+  push:
+    branches:
+      - feature/whisper-iphone-test
+
+permissions:
+  contents: read
+
+jobs:
+  verify-test-page:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Verify Whisper runtime assets
+        run: |
+          test -s whisper-test/index.html
+          test -s whisper-test/whisper.wasm/helpers.js
+          test -s whisper-test/whisper.wasm/main.js
+          grep -q 'Module.full_default' whisper-test/index.html
+          grep -q 'getUserMedia' whisper-test/index.html
+          grep -q 'youtube-nocookie.com/embed' whisper-test/index.html
+      - name: Check JavaScript syntax
+        run: |
+          node --check whisper-test/whisper.wasm/main.js
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          html = Path("whisper-test/index.html").read_text(encoding="utf-8")
+          scripts = re.findall(r"<script>(.*?)</script>", html, re.S)
+          if len(scripts) != 1:
+              raise SystemExit(f"Expected one inline app script, found {len(scripts)}")
+          Path("/tmp/whisper-iphone-inline.js").write_text(scripts[0], encoding="utf-8")
+          PY
+          node --check /tmp/whisper-iphone-inline.js
+      - name: Verify asset URLs
+        run: |
+          grep -q 'src="whisper.wasm/helpers.js"' whisper-test/index.html
+          grep -q 'src="whisper.wasm/main.js"' whisper-test/index.html
+          echo "Whisper iPhone test assets and JavaScript syntax verified."
