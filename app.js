@@ -575,6 +575,28 @@ function renderCompositedFrame(now) {
     if(bg){const bgctx=bg.getContext("2d");bgctx.clearRect(0,0,bg.width,bg.height);bgctx.fillStyle="#07120e";bgctx.fillRect(0,0,bg.width,bg.height);}
     drawPortraitCover(ctx,preview,w,h,true);
   }
+  const lyric = $("stageLyrics")?.textContent?.trim();
+  if (lyric) {
+    const fontSize = 34;
+    ctx.save();
+    ctx.font = "800 " + fontSize + "px -apple-system, BlinkMacSystemFont, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    const maxWidth = w * 0.88;
+    let shown = lyric;
+    while (shown.length > 4 && ctx.measureText(shown).width > maxWidth) shown = shown.slice(0, -1);
+    const textWidth = Math.min(maxWidth, ctx.measureText(shown).width);
+    const boxY = h * 0.88;
+    ctx.fillStyle = "rgba(0,0,0,.52)";
+    ctx.beginPath();
+    ctx.roundRect((w-textWidth)/2-24, boxY-32, textWidth+48, 64, 18);
+    ctx.fill();
+    ctx.fillStyle = "#25cf83";
+    ctx.shadowColor = "#000";
+    ctx.shadowBlur = 5;
+    ctx.fillText(shown, w/2, boxY, maxWidth);
+    ctx.restore();
+  }
 }
 function drawKaraokeFrame(now=performance.now()) {
   if(!cameraStream)return;
@@ -823,10 +845,6 @@ function startRecording() {
   if (recorder && recorder.state !== "inactive") {
     throw new Error("Eine Aufnahme läuft bereits.");
   }
-  if (ytReady) {
-    throw new Error("Con YouTube usa la modalità palco e la registrazione schermo dell'iPhone: il registratore interno non può includere il lettore YouTube.");
-  }
-
   recordingStream = makeRecordingStream();
   recordingChunks = [];
 
@@ -874,6 +892,8 @@ function startRecording() {
     if (exportButton) exportButton.hidden = false;
     const stageExportButton = $("stageRecordExport");
     if (stageExportButton) stageExportButton.hidden = false;
+    const stageRecordButton = $("stageRecordHelp");
+    if (stageRecordButton) stageRecordButton.textContent = "● REGISTRA";
 
     status("recordStatus",
       "Aufnahme fertig. Tippe auf „In Fotos auf dem iPhone speichern“ und wähle im iOS-Menü „Video sichern“ oder „In Fotos sichern“, falls angeboten.");
@@ -918,16 +938,7 @@ function startKaraokeRecording() {
     if (!micStream?.getAudioTracks().some(track => track.readyState === "live" && track.enabled)) {
       throw new Error("Bitte zuerst Frontkamera starten und den Mikrofonzugriff erlauben.");
     }
-    if (ytReady) {
-      focusLyricsForSinging();
-      if (!startMusic()) {
-        status("karaokeStatus", "YouTube non è ancora pronto. Attendi il caricamento del brano e riprova.");
-        return;
-      }
-      status("karaokeStatus", "Musica avviata. Canta seguendo esclusivamente il testo: la riga attiva diventa verde e scorre automaticamente. Per registrare YouTube su iPhone, avvia anche Registrazione schermo dal Centro di Controllo.");
-      return;
-    }
-
+    focusLyricsForSinging();
     startRecording();
     if (!startMusic()) {
       stopRecorder();
@@ -950,13 +961,8 @@ click("recordStart", () => {
     if (!micStream?.getAudioTracks().some(track => track.readyState === "live" && track.enabled)) {
       throw new Error("Bitte zuerst Frontkamera starten und den Mikrofonzugriff erlauben.");
     }
-    if (ytReady) {
-      focusLyricsForSinging();
-      status("recordStatus", "Per YouTube: avvia Registrazione schermo dal Centro di Controllo dell'iPhone. La app resta sul testo verde; il registratore interno non può acquisire direttamente il player YouTube.");
-      return;
-    }
     startRecording();
-    if (!startMusic()) status("karaokeStatus", "Aufnahme läuft. Musik noch nicht gestartet.");
+    if (!startMusic()) status("karaokeStatus", "Registrazione avviata. Avvia la musica con START.");
   } catch (error) {
     status("recordStatus", "Aufnahme nicht möglich: " + error.message);
   }
@@ -966,9 +972,32 @@ click("stagePauseMusic", () => {
   status("karaokeStatus", "Musica in pausa. Il testo riprende seguendo il tempo quando premi START.");
 });
 click("stageRecordHelp", () => {
-  status("recordStatus", "Per YouTube: avvia prima Registrazione schermo dal Centro di Controllo, torna qui e premi START. Quando interrompi la registrazione, iOS la salva automaticamente in Foto. GREEN KARAOKE non può importare la registrazione di sistema.");
+  try {
+    if (recorder && recorder.state !== "inactive") {
+      stopRecorder();
+      status("recordStatus", "Chiusura del videoclip in corso. Attendi il messaggio di registrazione completata, poi premi SALVA IN FOTO.");
+      return;
+    }
+    if (!cameraStream || !micStream?.getAudioTracks().some(track => track.readyState === "live" && track.enabled)) {
+      throw new Error("Prima avvia la fotocamera frontale e autorizza il microfono.");
+    }
+    startRecording();
+    if (!startMusic()) {
+      stopRecorder();
+      throw new Error("Musica non pronta: carica prima il link YouTube o un file audio.");
+    }
+    const button = $("stageRecordHelp");
+    if (button) button.textContent = "■ FERMA";
+    status("recordStatus", "Videoclip in registrazione: immagine, sfondo tropicale e microfono attivi. La musica viene ripresa dal microfono: tieni il volume dell'iPhone udibile e fai una breve prova.");
+  } catch (error) {
+    status("recordStatus", "Registrazione non avviata: " + error.message);
+  }
 });
 click("stageRecordExport", () => {
+  if (recorder && recorder.state !== "inactive") {
+    status("recordStatus", "La registrazione è ancora in corso: premi FERMA prima di esportare il videoclip.");
+    return;
+  }
   if (recordingUrl && recordingChunks.length) {
     $("recordExport")?.click();
     return;
@@ -977,7 +1006,7 @@ click("stageRecordExport", () => {
     status("recordStatus", "Con YouTube: la registrazione schermo dell'iPhone viene salvata automaticamente nell'app Foto quando la interrompi dal Centro di Controllo. GREEN KARAOKE non può leggere o esportare quella registrazione di sistema.");
     return;
   }
-  status("recordStatus", "Prima termina una registrazione interna; poi premi qui per aprire Condividi e salvare il video in Foto.");
+  status("recordStatus", "Premi REGISTRA sul palco, poi FERMA. Al termine potrai salvare il videoclip in Foto.");
 });
 click("recordExport", async () => {
   if (!recordingUrl || !recordingChunks.length) {
