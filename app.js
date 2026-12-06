@@ -340,9 +340,11 @@ function syncLyrics() {
   if (!total) return;
 
   const playbackTime = currentMusicTime();
-  // I timestamp LRC sono già riferiti al tempo del brano: nessun ritardo
-  // globale aggiuntivo, che sposterebbe tutte le righe fuori dal loro cue.
-  const time = Math.max(0, playbackTime);
+  // Calibrazione dedicata al videoclip karaoke confermato:
+  // la base osservata anticipa il canto rispetto ai timestamp LRC di circa 1–2 s.
+  // Applichiamo 1,5 s SOLO a questo video, senza alterare gli altri brani.
+  const videoSyncOffset = videoId === "jYcZips85XQ" ? 1.5 : 0;
+  const time = Math.max(0, playbackTime - videoSyncOffset);
   let index = -1;
 
   if (lyrics.length) {
