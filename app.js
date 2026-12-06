@@ -195,11 +195,11 @@ function parseLrc(text) {
 
 function normalizeTrackText(text) {
   return String(text || "").toLowerCase().normalize("NFD")
-    .replace(/[\\u0300-\\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+    .replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
 }
 
 function trackSearchQuery() {
-  return value("lyricsSearch") || songQuery();
+  return value("lyricsSearch") || songQuery() || ($("audioName")?.textContent || "").replace(/\.[a-z0-9]+$/i, "");
 }
 
 async function autoLoadSyncedLyrics() {
@@ -216,7 +216,7 @@ async function autoLoadSyncedLyrics() {
     if (!response.ok) throw new Error(response.status === 429 ? "Servizio testi temporaneamente limitato. Riprova più tardi." : "Nessun risultato sincronizzato disponibile al momento.");
     const results = await response.json();
     if (!Array.isArray(results) || !results.length) throw new Error("Non ho trovato una versione con tempi di sincronizzazione per questo brano.");
-    const tokens = normalizeTrackText(query).split(/\\s+/).filter(token => token.length > 1);
+    const tokens = normalizeTrackText(query).split(/\s+/).filter(token => token.length > 1);
     const duration = currentMusicDuration();
     const candidates = results.filter(item => typeof item.syncedLyrics === "string" && parseLrc(item.syncedLyrics).length > 0).map(item => {
       const track = normalizeTrackText(item.trackName);
@@ -348,6 +348,14 @@ function syncLyrics() {
   if (active) active.scrollIntoView({ block: "center", behavior: "smooth" });
 }
 window.setInterval(syncLyrics, 200);
+
+["songSearch", "lyricsSearch"].forEach(id => {
+  $(id)?.addEventListener("change", () => {
+    autoSyncedTrackKey = "";
+    if (ytReady || currentMusicDuration() > 0) autoLoadSyncedLyrics();
+  });
+});
+
 
 $("lyricsInput")?.addEventListener("change", async event => {
   const file = event.target.files?.[0];
