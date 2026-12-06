@@ -3,7 +3,7 @@
 "use strict";
 
 /*
- * GREEN KARAOKE – Test 0.5.3
+ * GREEN KARAOKE – Test 0.6.0
  * Kamera + Mikrofon + Liedtext-Overlay + Aufnahme.
  * YouTube-Audio wird nicht direkt abgegriffen: Das Mikrofon nimmt den
  * Ton auf, der aus dem iPhone-Lautsprecher kommt.
@@ -41,6 +41,15 @@ let learnedTimes = [];
 let autoSyncLookupInProgress = false;
 let autoSyncedTrackKey = "";
 let isStarting = false;
+let selfieSegmenter = null;
+let segmentationMask = null;
+let segmentationBusy = false;
+let lastSegmentationAt = 0;
+let personCanvas = null;
+let personContext = null;
+let backgroundSceneStart = 0;
+let backgroundSceneIndex = 0;
+let backgroundEnabled = true;
 
 const songQuery = () => value("songSearch");
 const language = () => value("songLanguage");
@@ -441,27 +450,88 @@ function ensureCanvas() {
   return canvas;
 }
 
-function drawKaraokeFrame() {
-  const canvas = $("karaokeCanvas");
-  const preview = $("cameraPreview");
-  if (!canvas || !preview || !cameraStream) return;
+const tropicalScenes = [
+  { sky1:"#ffb36c",sky2:"#ef6b53",sea:"#176b78",sand:"#b87549",sun:"#fff0b2",cloud:"#ffe0b8" },
+  { sky1:"#f8a6a0",sky2:"#b85c78",sea:"#174e68",sand:"#94634f",sun:"#ffe4a2",cloud:"#ffd1c7" },
+  { sky1:"#ffcf82",sky2:"#db7657",sea:"#236b70",sand:"#c18a59",sun:"#fff3c4",cloud:"#ffe6bd" },
+  { sky1:"#a98bb8",sky2:"#e97866",sea:"#163e59",sand:"#76505a",sun:"#ffe2a4",cloud:"#eac5d0" }
+];
 
-  const context = canvas.getContext("2d");
-  const width = canvas.width;
-  const height = canvas.height;
-
-  // Solo immagine della fotocamera: il testo resta in un'unica area,
-  // lyricsDisplay. Il player YouTube incorporato rimane invariato.
-  context.save();
-  context.translate(width, 0);
-  context.scale(-1, 1);
-  try {
-    context.drawImage(preview, 0, 0, width, height);
-  } catch (error) {}
-  context.restore();
-
-  animationFrame = requestAnimationFrame(drawKaraokeFrame);
+function drawPalm(ctx,x,y,scale,sway) {
+  ctx.save();ctx.translate(x,y);ctx.rotate(sway);ctx.scale(scale,scale);
+  ctx.strokeStyle="#182e25";ctx.lineWidth=13;ctx.lineCap="round";
+  ctx.beginPath();ctx.moveTo(0,180);ctx.quadraticCurveTo(-18,75,0,-65);ctx.stroke();
+  for(let i=0;i<8;i++){const a=(-2.85+i*.39);ctx.beginPath();ctx.lineWidth=7;ctx.moveTo(0,-65);ctx.quadraticCurveTo(Math.cos(a)*115,Math.sin(a)*72-55,Math.cos(a)*220,Math.sin(a)*95-45);ctx.stroke();}
+  ctx.restore();
 }
+function drawTropicalScene(ctx,w,h,now,scene) {
+  const p=tropicalScenes[scene%tropicalScenes.length], phase=(now/1000);
+  const sky=ctx.createLinearGradient(0,0,0,h*.66);sky.addColorStop(0,p.sky1);sky.addColorStop(1,p.sky2);
+  ctx.fillStyle=sky;ctx.fillRect(0,0,w,h);
+  const sunX=w*(.68+.035*Math.sin(phase*.08)),sunY=h*.39;
+  const glow=ctx.createRadialGradient(sunX,sunY,5,sunX,sunY,w*.3);glow.addColorStop(0,"rgba(255,238,180,.48)");glow.addColorStop(1,"rgba(255,200,120,0)");
+  ctx.fillStyle=glow;ctx.fillRect(0,0,w,h*.75);
+  ctx.fillStyle=p.sun;ctx.beginPath();ctx.arc(sunX,sunY,w*.065,0,Math.PI*2);ctx.fill();
+  for(let i=0;i<5;i++){const cx=((i*177+phase*5)% (w+180))-80,cy=h*(.17+(i%3)*.075);ctx.fillStyle="rgba(255,235,213,.19)";ctx.beginPath();ctx.ellipse(cx,cy,65,12,0,0,Math.PI*2);ctx.fill();}
+  ctx.fillStyle="#283c42";ctx.beginPath();ctx.moveTo(0,h*.52);ctx.quadraticCurveTo(w*.18,h*.43,w*.35,h*.52);ctx.lineTo(w*.48,h*.55);ctx.lineTo(0,h*.58);ctx.fill();
+  ctx.fillStyle=p.sea;ctx.fillRect(0,h*.53,w,h*.29);
+  for(let i=0;i<13;i++){const y=h*(.55+i*.019),shift=(phase*24+i*37)%(w+100)-50;ctx.strokeStyle="rgba(255,218,166,"+(.12+i*.009)+")";ctx.lineWidth=2+(i%3);ctx.beginPath();ctx.moveTo(shift,y);ctx.quadraticCurveTo(shift+35,y-5,shift+85,y);ctx.stroke();}
+  const reflection=ctx.createLinearGradient(sunX,h*.53,sunX,h*.83);reflection.addColorStop(0,"rgba(255,232,162,.8)");reflection.addColorStop(1,"rgba(255,174,94,0)");
+  ctx.fillStyle=reflection;ctx.fillRect(sunX-w*.075,h*.53,w*.15,h*.3);
+  ctx.fillStyle=p.sand;ctx.beginPath();ctx.moveTo(0,h*.82);ctx.quadraticCurveTo(w*.45,h*.76,w,h*.84);ctx.lineTo(w,h);ctx.lineTo(0,h);ctx.fill();
+  ctx.strokeStyle="rgba(255,232,205,.62)";ctx.lineWidth=4;
+  for(let i=0;i<3;i++){const y=h*(.83+i*.035);ctx.beginPath();ctx.moveTo(0,y+Math.sin(phase+i)*3);ctx.quadraticCurveTo(w*.5,y-9+Math.sin(phase*.8+i)*4,w,y+Math.cos(phase+i)*3);ctx.stroke();}
+  drawPalm(ctx,-15,h*.39,1.0,.045*Math.sin(phase*.7));
+  drawPalm(ctx,w+22,h*.52,.56,-.05*Math.sin(phase*.6+1));
+}
+function renderCompositedFrame(now) {
+  const canvas=$("karaokeCanvas"),preview=$("cameraPreview");
+  if(!canvas||!preview||!cameraStream)return;
+  const ctx=canvas.getContext("2d"),w=canvas.width,h=canvas.height;
+  if(backgroundEnabled){
+    const elapsed=(now-backgroundSceneStart)/1000, next=Math.floor(elapsed/18)%tropicalScenes.length;
+    if(next!==backgroundSceneIndex){backgroundSceneIndex=next;status("backgroundStatus","Szene "+(next+1)+" von 4 – der tropische Hintergrund wechselt automatisch.");}
+    drawTropicalScene(ctx,w,h,now,backgroundSceneIndex);
+    if(segmentationMask&&personCanvas){
+      personContext.clearRect(0,0,w,h);personContext.save();personContext.translate(w,0);personContext.scale(-1,1);personContext.drawImage(preview,0,0,w,h);personContext.restore();
+      personContext.globalCompositeOperation="destination-in";personContext.drawImage(segmentationMask,0,0,w,h);personContext.globalCompositeOperation="source-over";
+      ctx.drawImage(personCanvas,0,0,w,h);
+    } else {
+      ctx.save();ctx.translate(w,0);ctx.scale(-1,1);ctx.drawImage(preview,0,0,w,h);ctx.restore();
+    }
+  } else {
+    ctx.save();ctx.translate(w,0);ctx.scale(-1,1);ctx.drawImage(preview,0,0,w,h);ctx.restore();
+  }
+}
+function drawKaraokeFrame(now=performance.now()) {
+  if(!cameraStream)return;
+  renderCompositedFrame(now);
+  if(backgroundEnabled&&selfieSegmenter&&!segmentationBusy&&now-lastSegmentationAt>90){
+    segmentationBusy=true;lastSegmentationAt=now;
+    selfieSegmenter.send({image:$("cameraPreview")}).catch(error=>{status("backgroundStatus","Ritaglio automatico non disponibile: "+error.message);}).finally(()=>{segmentationBusy=false;});
+  }
+  animationFrame=requestAnimationFrame(drawKaraokeFrame);
+}
+async function prepareTropicalBackground() {
+  backgroundEnabled=$("tropicalBackground")?.checked!==false;
+  if(!backgroundEnabled){status("backgroundStatus","Sfondo originale della fotocamera attivo.");return;}
+  if(!window.SelfieSegmentation){
+    await new Promise((resolve,reject)=>{const s=document.createElement("script");s.src="https://cdn.jsdelivr.net/npm/@mediapipe/selfie_segmentation/selfie_segmentation.js";s.onload=resolve;s.onerror=()=>reject(new Error("Libreria di ritaglio non caricata."));document.head.append(s);});
+  }
+  if(!selfieSegmenter){
+    selfieSegmenter=new SelfieSegmentation({locateFile:file=>"https://cdn.jsdelivr.net/npm/@mediapipe/selfie_segmentation/"+file});
+    selfieSegmenter.setOptions({modelSelection:1});
+    selfieSegmenter.onResults(results=>{segmentationMask=results.segmentationMask;});
+  }
+  if(!personCanvas){personCanvas=document.createElement("canvas");personCanvas.width=720;personCanvas.height=1280;personContext=personCanvas.getContext("2d");}
+  backgroundSceneStart=performance.now();backgroundSceneIndex=0;
+  status("backgroundStatus","Ritaglio persona pronto. Quattro scene tropicali animate si alterneranno ogni 18 secondi.");
+}
+$("tropicalBackground")?.addEventListener("change",async event=>{
+  backgroundEnabled=event.target.checked;
+  if(backgroundEnabled&&cameraStream){try{await prepareTropicalBackground();}catch(error){status("backgroundStatus","Sfondo animato con ritaglio non disponibile: "+error.message);}}
+  else status("backgroundStatus",backgroundEnabled?"Sfondo tropicale attivo al prossimo avvio camera.":"Sfondo originale della fotocamera attivo.");
+});
 
 async function startCamera() {
   if (cameraStream) {
@@ -500,6 +570,13 @@ async function startCamera() {
     await preview.play();
 
     ensureCanvas();
+    try {
+      await prepareTropicalBackground();
+    } catch (backgroundError) {
+      backgroundEnabled=false;
+      if ($("tropicalBackground")) $("tropicalBackground").checked=false;
+      status("backgroundStatus","Sfondo tropicale non inizializzato: "+backgroundError.message+". La videocamera normale resta disponibile.");
+    }
     if (animationFrame) cancelAnimationFrame(animationFrame);
     drawKaraokeFrame();
 
@@ -791,6 +868,7 @@ click("stopCamera", () => {
     recordingStream = null;
   }
   if (animationFrame) cancelAnimationFrame(animationFrame);
+  segmentationMask=null;
 
   const preview = $("cameraPreview");
   if (preview) {
