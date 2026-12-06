@@ -250,6 +250,7 @@ function renderLyrics() {
       ? "Gespeicherte Zeilen-Synchronisierung geladen."
       : "Text geladen. Für die genaue Synchronisierung bitte einmal die Zeilenzeiten einlernen.");
   syncLyrics();
+  updateSyncControls();
 }
 
 click("showLyrics", () => { renderLyrics(); updateSyncControls(); });
