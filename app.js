@@ -354,7 +354,7 @@ function syncLyrics() {
   if (!box) return;
 
   // Aggiorna l'evidenziazione solo quando cambia la riga: la temporizzazione
-  // originale (YouTube/LRC e ritardo di 2,0 s) resta invariata.
+  // originale (YouTube/LRC e ritardo di 1,0 s) resta invariata.
   if (index !== activeLyricIndex) {
     activeLyricIndex = index;
     box.querySelectorAll("[data-index]").forEach((row, i) => {
