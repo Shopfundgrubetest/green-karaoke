@@ -126,9 +126,14 @@ function createYouTubePlayer(id) {
       onReady: () => {
         ytReady = true;
         status("karaokeStatus", "YouTube bereit. Suche automatisch nach Liedtext mit Zeitmarken …");
-        autoLoadSyncedLyrics();
+        status("karaokeStatus", "YouTube bereit. Avvia la musica per caricare il testo sincronizzato sulla durata reale del brano.");
       },
-      onStateChange: event => { syncLyrics(); if (event.data === 1 && !lyrics.length) autoLoadSyncedLyrics(); },
+      onStateChange: event => {
+        syncLyrics();
+        // LRCLIB viene interrogato solo quando il player è realmente in riproduzione:
+        // in onReady getDuration() può ancora essere 0 e scegliere una versione errata.
+        if (event.data === 1 && !lyrics.length) autoLoadSyncedLyrics();
+      },
       onError: event => {
         status("karaokeStatus", "YouTube-Fehler. Bitte eine andere Karaoke-Version wählen.");
         console.warn("YouTube Player error:", event.data);
@@ -241,8 +246,9 @@ async function autoLoadSyncedLyrics() {
       // Titolo e interprete devono essere quelli esatti; la durata non è
       // fissata a 192 s: viene confrontata con il player YouTube reale.
       return track === "rossetto e caffe" &&
-        artist.includes("sal da vinci") &&
-        Number.isFinite(item.duration) && item.duration > 0;
+        artist === "sal da vinci" &&
+        Number.isFinite(item.duration) && item.duration > 0 &&
+        (targetDuration <= 0 || Math.abs(item.duration - targetDuration) <= 8);
     }).map(item => {
       const track = normalizeTrackText(item.trackName);
       const combined = track + " " + normalizeTrackText(item.artistName);
