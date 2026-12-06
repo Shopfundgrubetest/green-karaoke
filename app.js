@@ -843,14 +843,11 @@ async function startKaraokeRecording() {
       throw new Error("Bitte zuerst Frontkamera starten und den Mikrofonzugriff erlauben.");
     }
     if (ytReady) {
-      if (!startMusic()) {
-        status("karaokeStatus","Impossibile avviare il videoclip YouTube.");
-        return;
-      }
       document.body.classList.add("stage-fullscreen");
       $("exitStageMode").hidden=false;
       $("enterStageMode").hidden=true;
-      status("karaokeStatus","Videoclip in riproduzione in modalità palco. Avvia ora la registrazione schermo dal Centro di Controllo iPhone e attiva il microfono.");
+      $("stageStartMusic").hidden=false;
+      status("karaokeStatus","Modalità palco pronta. Avvia la registrazione schermo iPhone, poi tocca AVVIA VIDEOCLIP.");
       return;
     }
 
@@ -883,6 +880,11 @@ click("recordStart", () => {
   }
 });
 click("recordStop", stopRecorder);
+click("stageStartMusic",()=>{
+  if(!startMusic()){status("karaokeStatus","Il videoclip non è pronto: attendi il caricamento di YouTube.");return;}
+  $("stageStartMusic").hidden=true;
+  status("karaokeStatus","Videoclip in riproduzione. La tua voce e la scena tropicale sono visibili sul palco.");
+});
 click("enterStageMode",()=>{
   if(!ytReady){status("karaokeStatus","Prima riconosci e carica il videoclip YouTube.");return;}
   if(!cameraStream){status("cameraStatus","Prima avvia la fotocamera e il microfono.");return;}
