@@ -325,7 +325,7 @@ function syncLyrics() {
 
   const playbackTime = currentMusicTime();
   // Le righe LRC risultavano circa un secondo in anticipo rispetto all'audio.
-  // Ritardiamo la comparsa del testo di 2,0 s: un secondo aggiuntivo dopo il feedback di prova.
+  // Manteniamo il ritardo di 1,0 s, ripristinato alla versione di riferimento 0.5.2.
   const LYRICS_SYNC_DELAY_SECONDS = 1.0;
   const time = Math.max(0, playbackTime - LYRICS_SYNC_DELAY_SECONDS);
   let index = -1;
@@ -836,7 +836,18 @@ function startRecording() {
   status("recordStatus", "Aufnahme läuft: Kameravideo und Mikrofon. Audio-Track: " + (recordingStream.getAudioTracks()[0]?.label || "Mikrofon aktiv") + ".");
 }
 
-async function startKaraokeRecording() {
+async function focusLyricsForSinging() {
+  const lyricsBox = $("lyricsDisplay");
+  if (!lyricsBox) return;
+  if (!$("lyricsText")?.value.trim()) {
+    status("karaokeStatus", "Prima inserisci o carica il testo del brano: poi premi START per cantare seguendo la riga verde.");
+  }
+  lyricsBox.scrollIntoView({ behavior: "smooth", block: "start" });
+  lyricsBox.classList.add("singing-focus");
+  window.setTimeout(() => lyricsBox.classList.remove("singing-focus"), 1800);
+}
+
+function startKaraokeRecording() {
   if (isStarting) return;
   isStarting = true;
 
@@ -850,11 +861,12 @@ async function startKaraokeRecording() {
       throw new Error("Bitte zuerst Frontkamera starten und den Mikrofonzugriff erlauben.");
     }
     if (ytReady) {
-      document.body.classList.add("stage-fullscreen");
-      $("exitStageMode").hidden=false;
-      $("enterStageMode").hidden=true;
-      $("stageStartMusic").hidden=false;
-      status("karaokeStatus","Modalità palco pronta. Avvia la registrazione schermo iPhone, poi tocca AVVIA VIDEOCLIP.");
+      focusLyricsForSinging();
+      if (!startMusic()) {
+        status("karaokeStatus", "YouTube non è ancora pronto. Attendi il caricamento del brano e riprova.");
+        return;
+      }
+      status("karaokeStatus", "Musica avviata. Canta seguendo esclusivamente il testo: la riga attiva diventa verde e scorre automaticamente. Per registrare YouTube su iPhone, avvia anche Registrazione schermo dal Centro di Controllo.");
       return;
     }
 
@@ -879,6 +891,11 @@ click("recordStart", () => {
   try {
     if (!micStream?.getAudioTracks().some(track => track.readyState === "live" && track.enabled)) {
       throw new Error("Bitte zuerst Frontkamera starten und den Mikrofonzugriff erlauben.");
+    }
+    if (ytReady) {
+      focusLyricsForSinging();
+      status("recordStatus", "Per YouTube: avvia Registrazione schermo dal Centro di Controllo dell'iPhone. La app resta sul testo verde; il registratore interno non può acquisire direttamente il player YouTube.");
+      return;
     }
     startRecording();
     if (!startMusic()) status("karaokeStatus", "Aufnahme läuft. Musik noch nicht gestartet.");
