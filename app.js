@@ -3,7 +3,7 @@
 "use strict";
 
 /*
- * GREEN KARAOKE – Test 0.6.1
+ * GREEN KARAOKE – Test 0.6.2
  * Kamera + Mikrofon + Liedtext-Overlay + Aufnahme.
  * YouTube-Audio wird nicht direkt abgegriffen: Das Mikrofon nimmt den
  * Ton auf, der aus dem iPhone-Lautsprecher kommt.
@@ -339,12 +339,11 @@ function syncLyrics() {
   const total = lyrics.length || plainLines.length;
   if (!total) return;
 
+  // Ripristino della temporizzazione della versione 0.5.2, che usava
+  // il ritardo di un secondo confermato prima delle modifiche recenti.
   const playbackTime = currentMusicTime();
-  // Calibrazione dedicata al videoclip karaoke confermato:
-  // la base osservata anticipa il canto rispetto ai timestamp LRC di circa 1–2 s.
-  // Applichiamo 1,5 s SOLO a questo video, senza alterare gli altri brani.
-  const videoSyncOffset = videoId === "jYcZips85XQ" ? 1.5 : 0;
-  const time = Math.max(0, playbackTime - videoSyncOffset);
+  const LYRICS_SYNC_DELAY_SECONDS = 1.0;
+  const time = Math.max(0, playbackTime - LYRICS_SYNC_DELAY_SECONDS);
   let index = -1;
 
   if (lyrics.length) {
@@ -353,22 +352,22 @@ function syncLyrics() {
       else break;
     }
   } else if (plainLines.length && lineTimes.length === plainLines.length) {
-    // Tempi appresi: sincronizzazione personalizzata per questo brano.
     for (let i = 0; i < lineTimes.length; i++) {
       if (lineTimes[i] <= time) index = i;
       else break;
     }
   } else if (plainLines.length) {
-    // Nessuna sincronizzazione inventata: senza timestamp LRC o tempi appresi
-    // il testo resta leggibile, ma non viene evidenziata una riga casuale.
-    index = -1;
+    // Mantiene il comportamento precedente per testo senza marcatori:
+    // evidenziazione progressiva distribuita sulla durata del brano.
+    const duration = currentMusicDuration();
+    const secondsPerLine = duration > 0 ? duration / plainLines.length : 4;
+    index = Math.min(plainLines.length - 1,
+      Math.floor(time / Math.max(secondsPerLine, 1)));
   }
 
   const box = $("lyricsDisplay");
   if (!box) return;
 
-  // Aggiorna l'evidenziazione solo quando cambia la riga; il ritardo di 2,0 s
-  // viene applicato in modo uniforme alle righe LRC e ai tempi appresi.
   if (index !== activeLyricIndex) {
     activeLyricIndex = index;
     box.querySelectorAll("[data-index]").forEach((row, i) => {
@@ -379,8 +378,7 @@ function syncLyrics() {
     if (active) active.scrollIntoView({ block: "center", behavior: "smooth" });
   }
 
-  // La modalità palco deve ricevere la riga corrente anche se si apre
-  // mentre la riga attiva non sta cambiando.
+  // Mantiene sincronizzato anche il testo sovrapposto alla modalità palco.
   const activeRow = box.querySelector(".active");
   const stageLine = $("stageLyrics");
   if (stageLine) stageLine.textContent = activeRow?.textContent || "";
