@@ -961,6 +961,13 @@ click("recordStart", () => {
     status("recordStatus", "Aufnahme nicht möglich: " + error.message);
   }
 });
+click("stagePauseMusic", () => {
+  pauseMusic();
+  status("karaokeStatus", "Musica in pausa. Il testo riprende seguendo il tempo quando premi START.");
+});
+click("stageRecordHelp", () => {
+  status("recordStatus", "Per YouTube: avvia prima Registrazione schermo dal Centro di Controllo, torna qui e premi START. Quando interrompi la registrazione, iOS la salva automaticamente in Foto. GREEN KARAOKE non può importare la registrazione di sistema.");
+});
 click("stageRecordExport", () => {
   if (recordingUrl && recordingChunks.length) {
     $("recordExport")?.click();
