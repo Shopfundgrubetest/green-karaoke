@@ -891,12 +891,14 @@ click("enterStageMode",()=>{
   document.body.classList.add("stage-fullscreen");
   $("exitStageMode").hidden=false;
   $("enterStageMode").hidden=true;
+  $("stageStartMusic").hidden=false;
   status("karaokeStatus","Modalità palco attiva. Avvia il videoclip e la registrazione schermo iPhone.");
 });
 click("exitStageMode",()=>{
   document.body.classList.remove("stage-fullscreen");
   $("exitStageMode").hidden=true;
   $("enterStageMode").hidden=false;
+  $("stageStartMusic").hidden=true;
 });
 
 click("karaokePause", () => {
