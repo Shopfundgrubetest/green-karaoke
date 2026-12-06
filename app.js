@@ -3,7 +3,7 @@
 "use strict";
 
 /*
- * GREEN KARAOKE – Test 0.6.3
+ * GREEN KARAOKE – Test 0.6.4
  * Kamera + Mikrofon + Liedtext-Overlay + Aufnahme.
  * YouTube-Audio wird nicht direkt abgegriffen: Das Mikrofon nimmt den
  * Ton auf, der aus dem iPhone-Lautsprecher kommt.
@@ -110,8 +110,8 @@ function createYouTubePlayer(id) {
 
   const host = $("youtubePlayer");
   if (!host) return;
-  const stageSlot=$("youtubeStageSlot");
-  if(stageSlot && host.parentElement!==stageSlot) stageSlot.replaceChildren(host);
+  // Il player YouTube resta nella sezione Musica come sorgente audio e orologio
+  // di riproduzione. Non viene mai spostato dentro il palco tropicale.
   host.replaceChildren();
 
   const frame = document.createElement("div");
@@ -347,14 +347,12 @@ function syncLyrics() {
 
   // Ripristino della temporizzazione della versione 0.5.2, che usava
   // il ritardo di un secondo confermato prima delle modifiche recenti.
+  // Il tempo di riferimento è esclusivamente quello della musica in riproduzione
+  // (YouTube IFrame API oppure file audio/video locale). Nessuna scala ricavata
+  // dalla durata di un'altra registrazione: causerebbe deriva progressiva.
   const playbackTime = currentMusicTime();
-  const targetDuration = currentMusicDuration();
-  // Allinea la scala temporale dell'LRC alla durata effettiva del video
-  // karaoke: evita che un piccolo scarto di velocità accumuli ritardo nel brano.
-  const durationScale = lyrics.length && lyricsSourceDuration > 0 &&
-    targetDuration > 0 ? lyricsSourceDuration / targetDuration : 1;
   const LYRICS_SYNC_DELAY_SECONDS = 1.0;
-  const time = Math.max(0, playbackTime * durationScale - LYRICS_SYNC_DELAY_SECONDS);
+  const time = Math.max(0, playbackTime - LYRICS_SYNC_DELAY_SECONDS);
   let index = -1;
 
   if (lyrics.length) {
