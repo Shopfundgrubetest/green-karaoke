@@ -350,19 +350,26 @@ function syncLyrics() {
       Math.floor(time / Math.max(secondsPerLine, 1)));
   }
 
-  if (index === activeLyricIndex) return;
-  activeLyricIndex = index;
-
   const box = $("lyricsDisplay");
   if (!box) return;
-  box.querySelectorAll("[data-index]").forEach((row, i) => {
-    row.classList.toggle("active", i === index);
-  });
 
-  const active = box.querySelector(".active");
-  const stageLine=$("stageLyrics");
-  if(stageLine) stageLine.textContent=active?.textContent||"";
-  if (active) active.scrollIntoView({ block: "center", behavior: "smooth" });
+  // Aggiorna l'evidenziazione solo quando cambia la riga: la temporizzazione
+  // originale (YouTube/LRC e ritardo di 2,0 s) resta invariata.
+  if (index !== activeLyricIndex) {
+    activeLyricIndex = index;
+    box.querySelectorAll("[data-index]").forEach((row, i) => {
+      row.classList.toggle("active", i === index);
+    });
+
+    const active = box.querySelector(".active");
+    if (active) active.scrollIntoView({ block: "center", behavior: "smooth" });
+  }
+
+  // La modalità palco deve ricevere la riga corrente anche se si apre
+  // mentre la riga attiva non sta cambiando.
+  const activeRow = box.querySelector(".active");
+  const stageLine = $("stageLyrics");
+  if (stageLine) stageLine.textContent = activeRow?.textContent || "";
 }
 window.setInterval(syncLyrics, 200);
 
