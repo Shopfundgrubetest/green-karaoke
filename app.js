@@ -109,6 +109,8 @@ function createYouTubePlayer(id) {
 
   const host = $("youtubePlayer");
   if (!host) return;
+  const stageSlot=$("youtubeStageSlot");
+  if(stageSlot && host.parentElement!==stageSlot) stageSlot.replaceChildren(host);
   host.replaceChildren();
 
   const frame = document.createElement("div");
@@ -358,6 +360,8 @@ function syncLyrics() {
   });
 
   const active = box.querySelector(".active");
+  const stageLine=$("stageLyrics");
+  if(stageLine) stageLine.textContent=active?.textContent||"";
   if (active) active.scrollIntoView({ block: "center", behavior: "smooth" });
 }
 window.setInterval(syncLyrics, 200);
@@ -498,13 +502,14 @@ function drawPortraitCover(ctx,source,w,h,mirror=true) {
   ctx.restore();
 }
 function renderCompositedFrame(now) {
-  const canvas=$("karaokeCanvas"),preview=$("cameraPreview");
+  const canvas=$("karaokeCanvas"),bg=$("tropicalStageCanvas"),preview=$("cameraPreview");
   if(!canvas||!preview||!cameraStream)return;
   const ctx=canvas.getContext("2d"),w=canvas.width,h=canvas.height;
+  ctx.clearRect(0,0,w,h);
   if(backgroundEnabled){
     const elapsed=(now-backgroundSceneStart)/1000, next=Math.floor(elapsed/18)%tropicalScenes.length;
-    if(next!==backgroundSceneIndex){backgroundSceneIndex=next;status("backgroundStatus","Szene "+(next+1)+" von 4 – der tropische Hintergrund wechselt automatisch.");}
-    drawTropicalScene(ctx,w,h,now,backgroundSceneIndex);
+    if(next!==backgroundSceneIndex){backgroundSceneIndex=next;status("backgroundStatus","Szene "+(next+1)+" von 4 – der tropische Hintergrund wechselt automaticamente.");}
+    if(bg){const bgctx=bg.getContext("2d");drawTropicalScene(bgctx,bg.width,bg.height,now,backgroundSceneIndex);}
     if(segmentationMask&&personCanvas){
       personContext.clearRect(0,0,w,h);
       drawPortraitCover(personContext,preview,w,h,true);
@@ -512,10 +517,9 @@ function renderCompositedFrame(now) {
       drawPortraitCover(personContext,segmentationMask,w,h,true);
       personContext.globalCompositeOperation="source-over";
       ctx.drawImage(personCanvas,0,0,w,h);
-    } else {
-      drawPortraitCover(ctx,preview,w,h,true);
     }
   } else {
+    if(bg){const bgctx=bg.getContext("2d");bgctx.clearRect(0,0,bg.width,bg.height);bgctx.fillStyle="#07120e";bgctx.fillRect(0,0,bg.width,bg.height);}
     drawPortraitCover(ctx,preview,w,h,true);
   }
 }
@@ -866,6 +870,18 @@ click("recordStart", () => {
   }
 });
 click("recordStop", stopRecorder);
+click("enterStageMode",()=>{
+  if(!ytReady){status("karaokeStatus","Prima riconosci e carica il videoclip YouTube.");return;}
+  document.body.classList.add("stage-fullscreen");
+  $("exitStageMode").hidden=false;
+  $("enterStageMode").hidden=true;
+  status("karaokeStatus","Modalità palco attiva. Avvia il videoclip e la registrazione schermo iPhone.");
+});
+click("exitStageMode",()=>{
+  document.body.classList.remove("stage-fullscreen");
+  $("exitStageMode").hidden=true;
+  $("enterStageMode").hidden=false;
+});
 
 click("karaokePause", () => {
   pauseMusic();
