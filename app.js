@@ -214,7 +214,10 @@ function trackSearchQuery() {
 }
 
 async function autoLoadSyncedLyrics() {
-  const query = trackSearchQuery();
+  // Per il video karaoke confermato di Sal Da Vinci usiamo una ricerca dedicata:
+  // non accettiamo testi di altre canzoni o versioni solo perché simili nel titolo.
+  const isRossettoKaraoke = videoId === "jYcZips85XQ";
+  const query = isRossettoKaraoke ? "Rossetto e caffe Sal Da Vinci" : trackSearchQuery();
   if (!query || autoSyncLookupInProgress) return false;
   const key = (videoId || query).toLowerCase();
   if (autoSyncedTrackKey === key && lyrics.length) return true;
@@ -229,7 +232,16 @@ async function autoLoadSyncedLyrics() {
     if (!Array.isArray(results) || !results.length) throw new Error("Non ho trovato una versione con tempi di sincronizzazione per questo brano.");
     const tokens = normalizeTrackText(query).split(/\s+/).filter(token => token.length > 1);
     const duration = currentMusicDuration();
-    const candidates = results.filter(item => typeof item.syncedLyrics === "string" && parseLrc(item.syncedLyrics).length > 0).map(item => {
+    const candidates = results.filter(item => {
+      if (typeof item.syncedLyrics !== "string" || parseLrc(item.syncedLyrics).length < 8) return false;
+      if (!isRossettoKaraoke) return true;
+      const track = normalizeTrackText(item.trackName);
+      const artist = normalizeTrackText(item.artistName);
+      const trackExact = track === "rossetto e caffe";
+      const artistExact = artist.includes("sal da vinci");
+      const durationExact = Number.isFinite(item.duration) && Math.abs(item.duration - 192) <= 8;
+      return trackExact && artistExact && durationExact;
+    }).map(item => {
       const track = normalizeTrackText(item.trackName);
       const combined = track + " " + normalizeTrackText(item.artistName);
       const overlap = tokens.length ? tokens.filter(token => combined.includes(token)).length / tokens.length : 0;
@@ -237,7 +249,11 @@ async function autoLoadSyncedLyrics() {
       const durationScore = duration > 0 && Number.isFinite(item.duration) ? Math.max(0, 0.25 - Math.abs(item.duration - duration) * 0.04) : 0;
       return { item, score: overlap + exact + durationScore };
     }).sort((x, y) => y.score - x.score);
-    if (!candidates.length || candidates[0].score < 0.25) throw new Error("Nessuna corrispondenza affidabile con testi sincronizzati trovata.");
+    if (!candidates.length || (!isRossettoKaraoke && candidates[0].score < 0.25)) {
+      throw new Error(isRossettoKaraoke
+        ? "Non ho trovato un LRC verificabile per il video karaoke selezionato (titolo, interprete e durata devono coincidere). Carica un file .LRC per questa versione."
+        : "Nessuna corrispondenza affidabile con testi sincronizzati trovata.");
+    }
     const chosen = candidates[0].item;
     const timed = parseLrc(chosen.syncedLyrics);
     if (!timed.length) throw new Error("Il testo trovato non contiene tempi utilizzabili.");
@@ -324,10 +340,9 @@ function syncLyrics() {
   if (!total) return;
 
   const playbackTime = currentMusicTime();
-  // Ritardiamo l'evidenziazione di 2,0 secondi rispetto ai timestamp LRC,
-  // per evitare che la frase successiva diventi verde mentre si canta quella corrente.
-  const LYRICS_SYNC_DELAY_SECONDS = 2.0;
-  const time = Math.max(0, playbackTime - LYRICS_SYNC_DELAY_SECONDS);
+  // I timestamp LRC sono già riferiti al tempo del brano: nessun ritardo
+  // globale aggiuntivo, che sposterebbe tutte le righe fuori dal loro cue.
+  const time = Math.max(0, playbackTime);
   let index = -1;
 
   if (lyrics.length) {
@@ -342,12 +357,9 @@ function syncLyrics() {
       else break;
     }
   } else if (plainLines.length) {
-    // Fallback karaoke sempre attivo: evidenziazione verde e scorrimento
-    // proporzionati alla durata reale del brano, anche prima dell'apprendimento.
-    const duration = currentMusicDuration();
-    const secondsPerLine = duration > 0 ? duration / plainLines.length : 4;
-    index = Math.min(plainLines.length - 1,
-      Math.floor(time / Math.max(secondsPerLine, 1)));
+    // Nessuna sincronizzazione inventata: senza timestamp LRC o tempi appresi
+    // il testo resta leggibile, ma non viene evidenziata una riga casuale.
+    index = -1;
   }
 
   const box = $("lyricsDisplay");
