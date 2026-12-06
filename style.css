@@ -25,3 +25,5 @@ body.stage-fullscreen #karaokeStage{width:min(100vw,56.25dvh);height:min(100dvh,
 body.stage-fullscreen #cameraPreview,body.stage-fullscreen .filebox,body.stage-fullscreen #startCamera,body.stage-fullscreen #stopCamera,body.stage-fullscreen #cameraStatus,body.stage-fullscreen .stage-actions,body.stage-fullscreen .stage-actions~.small{display:none!important}
 
 .stage-start-music{position:absolute;z-index:4;top:8%;left:50%;transform:translateX(-50%);white-space:nowrap;box-shadow:0 3px 14px rgba(0,0,0,.45)}
+
+body.stage-fullscreen .stage-actions{display:flex!important;position:fixed;top:env(safe-area-inset-top,8px);right:8px;z-index:10001;margin:0;padding:0}body.stage-fullscreen #enterStageMode{display:none!important}body.stage-fullscreen #exitStageMode{font-size:12px;padding:8px 10px;margin:0}
