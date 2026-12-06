@@ -762,6 +762,9 @@ function startRecording() {
   if (recorder && recorder.state !== "inactive") {
     throw new Error("Eine Aufnahme läuft bereits.");
   }
+  if (ytReady) {
+    throw new Error("Con YouTube usa la modalità palco e la registrazione schermo dell'iPhone: il registratore interno non può includere il lettore YouTube.");
+  }
 
   recordingStream = makeRecordingStream();
   recordingChunks = [];
@@ -839,15 +842,25 @@ async function startKaraokeRecording() {
     if (!micStream?.getAudioTracks().some(track => track.readyState === "live" && track.enabled)) {
       throw new Error("Bitte zuerst Frontkamera starten und den Mikrofonzugriff erlauben.");
     }
-    startRecording();
-
-    if (!startMusic()) {
-      stopRecorder();
-      status("karaokeStatus",
-        "Bitte zuerst einen YouTube-Link erkennen oder eine Audiodatei auswählen.");
+    if (ytReady) {
+      if (!startMusic()) {
+        status("karaokeStatus","Impossibile avviare il videoclip YouTube.");
+        return;
+      }
+      document.body.classList.add("stage-fullscreen");
+      $("exitStageMode").hidden=false;
+      $("enterStageMode").hidden=true;
+      status("karaokeStatus","Videoclip in riproduzione in modalità palco. Avvia ora la registrazione schermo dal Centro di Controllo iPhone e attiva il microfono.");
       return;
     }
 
+    startRecording();
+    if (!startMusic()) {
+      stopRecorder();
+      status("karaokeStatus",
+        "Bitte zuerst eine Audiodatei auswählen.");
+      return;
+    }
     status("karaokeStatus", "Karaoke und Videoaufnahme laufen zusammen.");
   } catch (error) {
     stopRecorder();
@@ -872,6 +885,7 @@ click("recordStart", () => {
 click("recordStop", stopRecorder);
 click("enterStageMode",()=>{
   if(!ytReady){status("karaokeStatus","Prima riconosci e carica il videoclip YouTube.");return;}
+  if(!cameraStream){status("cameraStatus","Prima avvia la fotocamera e il microfono.");return;}
   document.body.classList.add("stage-fullscreen");
   $("exitStageMode").hidden=false;
   $("enterStageMode").hidden=true;
