@@ -33,3 +33,6 @@ body.stage-fullscreen .stage-actions{display:flex!important;position:fixed;top:e
 
 /* 0.6.5: mostra solo la riga attiva; le righe future non anticipano il canto */
 .lyrics>div{display:none}.lyrics>div.active{display:block;color:#25cf83;font-weight:900}
+
+/* 0.6.8: controlli di apprendimento temporale accessibili su mobile */
+#syncMarkLine:disabled,#syncSave:disabled{opacity:.45;cursor:not-allowed}
