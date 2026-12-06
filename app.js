@@ -961,7 +961,17 @@ click("recordStart", () => {
     status("recordStatus", "Aufnahme nicht möglich: " + error.message);
   }
 });
-click("stageRecordExport", () => $("recordExport")?.click());
+click("stageRecordExport", () => {
+  if (recordingUrl && recordingChunks.length) {
+    $("recordExport")?.click();
+    return;
+  }
+  if (ytReady) {
+    status("recordStatus", "Con YouTube: la registrazione schermo dell'iPhone viene salvata automaticamente nell'app Foto quando la interrompi dal Centro di Controllo. GREEN KARAOKE non può leggere o esportare quella registrazione di sistema.");
+    return;
+  }
+  status("recordStatus", "Prima termina una registrazione interna; poi premi qui per aprire Condividi e salvare il video in Foto.");
+});
 click("recordExport", async () => {
   if (!recordingUrl || !recordingChunks.length) {
     status("recordStatus", "Nessuna registrazione pronta per l'esportazione.");
