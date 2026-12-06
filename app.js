@@ -345,14 +345,10 @@ function syncLyrics() {
   const total = lyrics.length || plainLines.length;
   if (!total) return;
 
-  // Ripristino della temporizzazione della versione 0.5.2, che usava
-  // il ritardo di un secondo confermato prima delle modifiche recenti.
-  // Il tempo di riferimento è esclusivamente quello della musica in riproduzione
-  // (YouTube IFrame API oppure file audio/video locale). Nessuna scala ricavata
-  // dalla durata di un'altra registrazione: causerebbe deriva progressiva.
-  const playbackTime = currentMusicTime();
-  const LYRICS_SYNC_DELAY_SECONDS = 1.0;
-  const time = Math.max(0, playbackTime - LYRICS_SYNC_DELAY_SECONDS);
+  // Le righe future non vengono mostrate: il testo compare solo quando
+  // l'orologio del player raggiunge la relativa marcatura LRC.
+  // Nessun ritardo globale aggiunto: il timestamp LRC è già il tempo di avvio.
+  const time = currentMusicTime();
   let index = -1;
 
   if (lyrics.length) {
