@@ -3,7 +3,7 @@
 "use strict";
 
 /*
- * GREEN KARAOKE – Test 0.4.1
+ * GREEN KARAOKE – Test 0.5.0
  * Kamera + Mikrofon + Liedtext-Overlay + Aufnahme.
  * YouTube-Audio wird nicht direkt abgegriffen: Das Mikrofon nimmt den
  * Ton auf, der aus dem iPhone-Lautsprecher kommt.
@@ -38,6 +38,8 @@ let activeLyricIndex = -1;
 let lineTimes = [];
 let learningSync = false;
 let learnedTimes = [];
+let autoSyncLookupInProgress = false;
+let autoSyncedTrackKey = "";
 let isStarting = false;
 
 const songQuery = () => value("songSearch");
@@ -111,7 +113,8 @@ function createYouTubePlayer(id) {
     events: {
       onReady: () => {
         ytReady = true;
-        status("karaokeStatus", "YouTube bereit. Kamera starten und START drücken.");
+        status("karaokeStatus", "YouTube bereit. Suche automatisch nach Liedtext mit Zeitmarken …");
+        autoLoadSyncedLyrics();
       },
       onStateChange: () => syncLyrics(),
       onError: event => {
@@ -190,6 +193,56 @@ function parseLrc(text) {
   return result.sort((a, b) => a.time - b.time);
 }
 
+function normalizeTrackText(text) {
+  return String(text || "").toLowerCase().normalize("NFD")
+    .replace(/[\\u0300-\\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+}
+
+function trackSearchQuery() {
+  return value("lyricsSearch") || songQuery();
+}
+
+async function autoLoadSyncedLyrics() {
+  const query = trackSearchQuery();
+  if (!query || autoSyncLookupInProgress) return false;
+  const key = (videoId || query).toLowerCase();
+  if (autoSyncedTrackKey === key && lyrics.length) return true;
+  autoSyncLookupInProgress = true;
+  status("karaokeStatus", "Cerco automaticamente un testo sincronizzato …");
+  try {
+    const response = await fetch("https://lrclib.net/api/search?q=" + encodeURIComponent(query), {
+      headers: { "X-User-Agent": "GREEN-KARAOKE/0.5.0 (https://github.com/Shopfundgrubetest/green-karaoke)" }
+    });
+    if (!response.ok) throw new Error(response.status === 429 ? "Servizio testi temporaneamente limitato. Riprova più tardi." : "Nessun risultato sincronizzato disponibile al momento.");
+    const results = await response.json();
+    if (!Array.isArray(results) || !results.length) throw new Error("Non ho trovato una versione con tempi di sincronizzazione per questo brano.");
+    const tokens = normalizeTrackText(query).split(/\\s+/).filter(token => token.length > 1);
+    const duration = currentMusicDuration();
+    const candidates = results.filter(item => typeof item.syncedLyrics === "string" && parseLrc(item.syncedLyrics).length > 0).map(item => {
+      const track = normalizeTrackText(item.trackName);
+      const combined = track + " " + normalizeTrackText(item.artistName);
+      const overlap = tokens.length ? tokens.filter(token => combined.includes(token)).length / tokens.length : 0;
+      const exact = track && normalizeTrackText(query).includes(track) ? 0.35 : 0;
+      const durationScore = duration > 0 && Number.isFinite(item.duration) ? Math.max(0, 0.25 - Math.abs(item.duration - duration) * 0.04) : 0;
+      return { item, score: overlap + exact + durationScore };
+    }).sort((x, y) => y.score - x.score);
+    if (!candidates.length || candidates[0].score < 0.25) throw new Error("Nessuna corrispondenza affidabile con testi sincronizzati trovata.");
+    const chosen = candidates[0].item;
+    const timed = parseLrc(chosen.syncedLyrics);
+    if (!timed.length) throw new Error("Il testo trovato non contiene tempi utilizzabili.");
+    $("lyricsText").value = chosen.syncedLyrics;
+    if ($("lyricsName")) $("lyricsName").textContent = "Testo sincronizzato: " + chosen.artistName + " – " + chosen.trackName;
+    autoSyncedTrackKey = key;
+    renderLyrics();
+    status("karaokeStatus", "Testo sincronizzato trovato automaticamente: " + chosen.artistName + " – " + chosen.trackName + ".");
+    return true;
+  } catch (error) {
+    status("karaokeStatus", error.message + " Il testo normale può essere visualizzato, ma non avrà tempi precisi.");
+    return false;
+  } finally {
+    autoSyncLookupInProgress = false;
+  }
+}
 function currentMusicTime() {
   if (ytReady && yt?.getCurrentTime) {
     try { return yt.getCurrentTime() || 0; } catch (error) {}
@@ -336,6 +389,7 @@ function loadLocalMedia(file, isVideo) {
   player.src = mediaUrl;
   player.hidden = false;
   player.load();
+  player.addEventListener("loadedmetadata", () => autoLoadSyncedLyrics(), { once: true });
 
   status("fileStatus", "Datei bereit: " + file.name);
   status("mediaDetails",
