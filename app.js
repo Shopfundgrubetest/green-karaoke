@@ -3,7 +3,7 @@
 "use strict";
 
 /*
- * GREEN KARAOKE – Test 0.5.0
+ * GREEN KARAOKE – Test 0.5.1
  * Kamera + Mikrofon + Liedtext-Overlay + Aufnahme.
  * YouTube-Audio wird nicht direkt abgegriffen: Das Mikrofon nimmt den
  * Ton auf, der aus dem iPhone-Lautsprecher kommt.
@@ -116,7 +116,7 @@ function createYouTubePlayer(id) {
         status("karaokeStatus", "YouTube bereit. Suche automatisch nach Liedtext mit Zeitmarken …");
         autoLoadSyncedLyrics();
       },
-      onStateChange: () => syncLyrics(),
+      onStateChange: event => { syncLyrics(); if (event.data === 1 && !lyrics.length) autoLoadSyncedLyrics(); },
       onError: event => {
         status("karaokeStatus", "YouTube-Fehler. Bitte eine andere Karaoke-Version wählen.");
         console.warn("YouTube Player error:", event.data);
@@ -306,7 +306,7 @@ function renderLyrics() {
   updateSyncControls();
 }
 
-click("showLyrics", () => { renderLyrics(); updateSyncControls(); });
+click("showLyrics", () => { renderLyrics(); updateSyncControls(); autoLoadSyncedLyrics(); });
 
 function syncLyrics() {
   const total = lyrics.length || plainLines.length;
