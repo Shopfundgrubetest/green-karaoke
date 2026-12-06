@@ -3,7 +3,7 @@
 "use strict";
 
 /*
- * GREEN KARAOKE – Test 0.5.2
+ * GREEN KARAOKE – Test 0.5.3
  * Kamera + Mikrofon + Liedtext-Overlay + Aufnahme.
  * YouTube-Audio wird nicht direkt abgegriffen: Das Mikrofon nimmt den
  * Ton auf, der aus dem iPhone-Lautsprecher kommt.
@@ -314,8 +314,8 @@ function syncLyrics() {
 
   const playbackTime = currentMusicTime();
   // Le righe LRC risultavano circa un secondo in anticipo rispetto all'audio.
-  // Ritardiamo la comparsa del testo di 1,0 s per allinearlo alla musica.
-  const LYRICS_SYNC_DELAY_SECONDS = 1.0;
+  // Ritardiamo la comparsa del testo di 2,0 s: un secondo aggiuntivo dopo il feedback di prova.
+  const LYRICS_SYNC_DELAY_SECONDS = 2.0;
   const time = Math.max(0, playbackTime - LYRICS_SYNC_DELAY_SECONDS);
   let index = -1;
 
@@ -476,15 +476,24 @@ async function startCamera() {
 
   try {
     status("cameraStatus", "Kamera und Mikrofon werden angefragt …");
+    // Acquisizione audio/video in un'unica sessione: su iPhone Safari
+    // mantiene la traccia microfono associata alla sessione della fotocamera.
     cameraStream = await navigator.mediaDevices.getUserMedia({
+      audio: {
+        echoCancellation: false,
+        noiseSuppression: false,
+        autoGainControl: true
+      },
       video: {
         facingMode: { ideal: "user" },
         width: { ideal: 1280 },
         height: { ideal: 720 }
       }
     });
-
-    await ensureMicrophone();
+    micStream = cameraStream;
+    const liveMic = micStream.getAudioTracks().find(track => track.readyState === "live");
+    if (!liveMic) throw new Error("iPhone ha avviato la fotocamera ma non ha fornito l'audio del microfono.");
+    liveMic.enabled = true;
     const preview = $("cameraPreview");
     preview.srcObject = cameraStream;
     preview.hidden = false;
@@ -621,7 +630,7 @@ async function ensureMicrophone() {
   }
   status("recordStatus", "Bitte den Mikrofonzugriff erlauben …");
   micStream = await navigator.mediaDevices.getUserMedia({
-    audio: { echoCancellation: false, noiseSuppression: true, autoGainControl: false },
+    audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: true },
     video: false
   });
   const track = micStream.getAudioTracks()[0];
@@ -709,10 +718,10 @@ function startRecording() {
     if (stopButton) stopButton.disabled = true;
   };
 
-  recorder.start();
+  recorder.start(1000);
   if ($("recordStart")) $("recordStart").disabled = true;
   if ($("recordStop")) $("recordStop").disabled = false;
-  status("recordStatus", "Aufnahme läuft: Kameravideo und Mikrofon.");
+  status("recordStatus", "Aufnahme läuft: Kameravideo und Mikrofon. Audio-Track: " + (recordingStream.getAudioTracks()[0]?.label || "Mikrofon aktiv") + ".");
 }
 
 async function startKaraokeRecording() {
