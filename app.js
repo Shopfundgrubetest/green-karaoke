@@ -959,6 +959,7 @@ click("recordStart", () => {
     status("recordStatus", "Aufnahme nicht möglich: " + error.message);
   }
 });
+click("stageRecordExport", () => $("recordExport")?.click());
 click("recordExport", async () => {
   if (!recordingUrl || !recordingChunks.length) {
     status("recordStatus", "Nessuna registrazione pronta per l'esportazione.");
