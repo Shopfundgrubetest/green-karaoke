@@ -4,192 +4,226 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#102019">
-<title>GREEN KARAOKE – Whisper Test</title>
+<title>GREEN KARAOKE – Whisper iPhone Test</title>
 <style>
-*{box-sizing:border-box}
-body{margin:0;background:#07120e;color:#f3f7f4;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;line-height:1.5}
-header{padding:16px;background:#102019;border-bottom:1px solid #294438;color:#25cf83;font-weight:800}
-main{width:min(100% - 24px,760px);margin:18px auto}
-section{background:#14231c;border:1px solid #294438;border-radius:18px;padding:17px;margin-bottom:15px}
-h1{font-size:1.25rem;margin:0 0 8px}p{margin:8px 0;color:#c8d5cd}
-label{display:block;font-weight:700;margin:12px 0 5px}
-select,input,textarea{width:100%;max-width:100%;padding:12px;border:1px solid #42624f;border-radius:11px;background:#0b1711;color:#fff;font:inherit}
-button{width:100%;padding:13px;margin:7px 0;border:0;border-radius:12px;background:#25cf83;color:#062015;font-weight:800;font-size:1rem}
-button.secondary{background:#293d32;color:#fff}
-button:disabled{opacity:.5}
-.status{color:#45e6a0;font-weight:700;overflow-wrap:anywhere}
-.small{font-size:.88rem;color:#a7b9ae}
-textarea{min-height:190px;resize:vertical;white-space:pre-wrap}
-.progress{height:10px;background:#293d32;border-radius:20px;overflow:hidden;margin:10px 0}
-#bar{height:100%;width:0;background:#25cf83}
-footer{text-align:center;color:#a7b9ae;padding:20px}
+:root{color-scheme:dark}*{box-sizing:border-box}body{margin:0;background:#07120e;color:#f3f7f4;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;line-height:1.5}header{padding:16px 18px;background:#102019;border-bottom:1px solid #294438;color:#25cf83;font-weight:850;position:sticky;top:0;z-index:5}main{width:min(100% - 24px,760px);margin:18px auto}section{background:#14231c;border:1px solid #294438;border-radius:18px;padding:17px;margin-bottom:15px}h1{font-size:1.25rem;margin:0 0 8px}p{margin:8px 0;color:#c8d5cd}label{display:block;font-weight:750;margin:12px 0 5px}input,select,textarea{width:100%;max-width:100%;padding:12px;border:1px solid #42624f;border-radius:11px;background:#0b1711;color:#fff;font:inherit}button{width:100%;padding:13px;margin:7px 0;border:0;border-radius:12px;background:#25cf83;color:#062015;font-weight:800;font-size:1rem}button.secondary{background:#293d32;color:#fff}button:disabled{opacity:.45}.status{color:#45e6a0;font-weight:700;overflow-wrap:anywhere}.small{font-size:.88rem;color:#a7b9ae}.progress{height:10px;background:#293d32;border-radius:20px;overflow:hidden;margin:10px 0}#bar{height:100%;width:0;background:#25cf83}textarea{min-height:150px;resize:vertical;white-space:pre-wrap}.youtube{width:100%;aspect-ratio:16/9;background:#000;border-radius:12px;overflow:hidden}.youtube iframe{width:100%;height:100%;border:0}.note{border-left:3px solid #d5a64b;padding-left:11px;color:#e8d9b7}footer{text-align:center;color:#a7b9ae;padding:20px}a{color:#45e6a0}[hidden]{display:none!important}
 </style>
 </head>
 <body>
-<header>◆ GREEN KARAOKE · WHISPER TEST</header>
+<header>◆ GREEN KARAOKE · WHISPER iPHONE TEST</header>
 <main>
 <section>
-<h1>1 · Spracherkennungsmodell laden</h1>
-<p>Das Modell wird beim ersten Mal aus dem Internet geladen und danach im Browser zwischengespeichert. Die Audioerkennung selbst läuft lokal auf diesem Gerät.</p>
-<button id="tinyModel">Kleines Modell laden · ca. 31 MB</button>
-<button id="baseModel" class="secondary">Genaueres Modell laden · ca. 57 MB</button>
+<h1>1 · YouTube Karaoke</h1>
+<p>Füge einen YouTube-Link ein. Das Video wird eingebettet, sofern YouTube die Wiedergabe für dieses Video erlaubt.</p>
+<label for="youtubeUrl">YouTube-Link</label>
+<input id="youtubeUrl" type="url" placeholder="https://www.youtube.com/watch?v=…" autocomplete="url">
+<button id="loadYoutube">YouTube-Video laden</button>
+<div id="youtubePlayer" class="youtube"><p style="padding:12px;text-align:center">Hier erscheint dein YouTube-Karaoke-Video.</p></div>
+<p class="small">Die App greift den geschützten YouTube-Ton nicht direkt ab. Das Mikrofon nimmt deine Stimme und – je nach Lautsprecher/Mikrofon – möglicherweise auch die Musik im Raum auf.</p>
+</section>
+<section>
+<h1>2 · Whisper-Modell laden</h1>
+<p>Das kleine mehrsprachige Modell wird einmalig heruntergeladen (ca. 31 MB) und im Browser zwischengespeichert. Die Spracherkennung läuft anschließend lokal auf dem iPhone.</p>
+<button id="loadModel" disabled>Kleines Whisper-Modell laden · ca. 31 MB</button>
 <div class="progress"><div id="bar"></div></div>
-<p id="modelStatus" class="status">Noch kein Modell geladen.</p>
+<p id="modelStatus" class="status">Whisper wird initialisiert …</p>
 </section>
 <section>
-<h1>2 · Audiodatei auswählen</h1>
-<p>Für den ersten iPhone-Test bitte eine kurze Audiodatei verwenden (etwa 30–60 Sekunden).</p>
-<input id="audioFile" type="file" accept="audio/*,.mp3,.m4a,.wav,.aac,.flac,.ogg">
-<p id="audioStatus" class="status">Noch keine Audiodatei ausgewählt.</p>
-<label for="language">Sprache der Aufnahme</label>
-<select id="language">
-<option value="it" selected>Italienisch</option>
-<option value="de">Deutsch</option>
-<option value="es">Spanisch</option>
-<option value="en">Englisch</option>
-<option value="auto">Automatisch erkennen</option>
-</select>
-<button id="transcribe" disabled>Transkription starten</button>
-<p id="runStatus" class="status">Bitte zuerst ein Modell und eine Audiodatei laden.</p>
+<h1>3 · Mikrofonaufnahme</h1>
+<p>Wähle die Sprache, starte die Aufnahme und singe oder sprich während das YouTube-Video läuft. Für den ersten Test reichen 10–20 Sekunden.</p>
+<label for="language">Sprache</label>
+<select id="language"><option value="it" selected>Italiano</option><option value="de">Deutsch</option><option value="es">Español</option><option value="en">English</option><option value="auto">Automatisch erkennen</option></select>
+<button id="recordStart" disabled>Mikrofon starten und aufnehmen</button>
+<button id="recordStop" class="secondary" disabled>Aufnahme beenden und erkennen</button>
+<p id="recordStatus" class="status">Zuerst das Whisper-Modell laden.</p>
+<p id="runStatus" class="status">Bereit für den Test.</p>
 </section>
 <section>
-<h1>3 · Erkanntes Ergebnis</h1>
-<textarea id="output" readonly placeholder="Der erkannte Text erscheint hier …"></textarea>
+<h1>4 · Erkannter Text</h1>
+<textarea id="output" readonly placeholder="Whisper zeigt hier den erkannten Text …"></textarea>
 <button id="copyText" class="secondary" disabled>Erkannten Text kopieren</button>
-<p class="small">Hinweis: Dies ist zunächst eine separate Testseite. Der Text wird noch nicht automatisch in GREEN KARAOKE übernommen.</p>
 </section>
 <section>
-<h1>Technische Hinweise</h1>
-<p class="small">Diese Testversion verwendet Whisper.cpp als Single-Thread-WebAssembly-Build. Sie benötigt HTTPS oder localhost. Die Modell-Datei wird einmalig heruntergeladen und im Browser gespeichert. Keine Audio-Datei wird an einen Transkriptionsdienst gesendet.</p>
+<h1>Hinweise zum iPhone-Test</h1>
+<p class="note">Wichtig: iOS/Safari kann den internen Ton des YouTube-Players nicht direkt an Whisper weitergeben. Whisper verarbeitet den Ton, den das iPhone-Mikrofon aufnimmt. Für eine saubere Aufnahme die Lautstärke moderat einstellen und das iPhone nicht direkt neben einen Lautsprecher legen.</p>
+<p class="small">Dies ist zunächst ein Test der Mikrofonaufnahme und der lokalen Whisper-Erkennung, keine Live-Untertitelung in Echtzeit. Die Erkennung startet nach dem Beenden der Aufnahme. Die Audioaufnahme wird nicht an einen Transkriptionsdienst gesendet.</p>
 </section>
 </main>
-<footer>GREEN KARAOKE · Technischer Einzeltest</footer>
-
-<script src="whisper.wasm/helpers.js"></script>
+<footer>GREEN KARAOKE · Technischer iPhone-Test · Single-Thread WASM</footer>
 <script>
 "use strict";
-let context = null;
-let audioSamples = null;
-let whisperInstance = null;
-let modelName = "";
+var dbVersion = 1;
+var dbName = "green-karaoke-whisper-models";
+var indexedDB = window.indexedDB || window.webkitIndexedDB || window.msIndexedDB;
 const $ = id => document.getElementById(id);
-const log = message => {
-  const box = $("output");
-  box.value += message + "\n";
-  box.scrollTop = box.scrollHeight;
-};
-function setModelButtonsDisabled(disabled) {
-  $("tinyModel").disabled = disabled;
-  $("baseModel").disabled = disabled;
-}
-function loadWhisperModel(name) {
-  if (whisperInstance) {
-    $("modelStatus").textContent = "Das Modell ist bereits initialisiert. Bitte Seite neu laden, um ein anderes Modell zu testen.";
-    return;
+let runtimeReady = false;
+let modelReady = false;
+let modelLoading = false;
+let whisperInstance = null;
+let mediaStream = null;
+let mediaRecorder = null;
+let chunks = [];
+let recording = false;
+let audioContext = null;
+let audioSamples = null;
+let modelBytes = null;
+const log = message => { const el=$("runStatus"); el.textContent=String(message); };
+const setModelStatus = message => { $("modelStatus").textContent=message; };
+window.Module = {
+  print: message => console.log(message),
+  printErr: message => console.error(message),
+  setStatus: message => { if(message) setModelStatus(message); },
+  monitorRunDependencies: () => {},
+  onRuntimeInitialized: () => {
+    runtimeReady = true;
+    setModelStatus("Whisper-Motor bereit. Jetzt das Modell laden.");
+    $("loadModel").disabled = false;
   }
-  modelName = name;
-  $("modelStatus").textContent = "Modell wird geladen: " + name;
-  setModelButtonsDisabled(true);
-  const models = {
-    "tiny-q5_1": {
-      url: "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny-q5_1.bin",
-      size: 31
-    },
-    "base-q5_1": {
-      url: "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base-q5_1.bin",
-      size: 57
+};
+function youtubeId(raw){
+  try{
+    const u=new URL(raw);
+    if(u.hostname==="youtu.be") return u.pathname.split("/").filter(Boolean)[0]||null;
+    if(u.hostname.endsWith("youtube.com")||u.hostname.endsWith("youtube-nocookie.com")){
+      if(u.pathname==="/watch") return u.searchParams.get("v");
+      const m=u.pathname.match(/^\/(embed|shorts|live)\/([^/?]+)/);
+      return m?m[2]:null;
     }
-  };
-  const item = models[name];
-  loadRemote(item.url, "whisper.bin", item.size, p => $("bar").style.width = Math.round(p*100) + "%", (dst, data) => {
-    try {
-      Module.FS_createDataFile("/", dst, data, true, true);
-      $("modelStatus").textContent = "Modell geladen: " + name + ". Initialisierung wird vorbereitet.";
-      $("modelStatus").dataset.ready = "yes";
-      $("transcribe").disabled = !audioSamples;
-    } catch (e) {
-      $("modelStatus").textContent = "Fehler beim Bereitstellen des Modells: " + e.message;
-      setModelButtonsDisabled(false);
-    }
-  }, () => {
-    $("modelStatus").textContent = "Modelldownload abgebrochen oder fehlgeschlagen.";
-    setModelButtonsDisabled(false);
-  }, log);
+  }catch(e){}
+  return null;
 }
-$("tinyModel").addEventListener("click", () => loadWhisperModel("tiny-q5_1"));
-$("baseModel").addEventListener("click", () => loadWhisperModel("base-q5_1"));
-
-$("audioFile").addEventListener("change", async event => {
-  const file = event.target.files && event.target.files[0];
-  if (!file) return;
-  $("audioStatus").textContent = "Audiodatei wird vorbereitet: " + file.name;
-  $("transcribe").disabled = true;
-  try {
-    const AudioCtx = window.AudioContext || window.webkitAudioContext;
-    if (!AudioCtx) throw new Error("AudioContext wird von diesem Browser nicht unterstützt.");
-    context = new AudioCtx();
-    const raw = await file.arrayBuffer();
-    const decoded = await context.decodeAudioData(raw);
-    if (decoded.duration > 300) throw new Error("Für diesen ersten Test sind maximal 5 Minuten erlaubt.");
-    const offline = new OfflineAudioContext(1, Math.ceil(decoded.duration * 16000), 16000);
-    const source = offline.createBufferSource();
-    source.buffer = decoded;
+$("loadYoutube").addEventListener("click",()=>{
+  const id=youtubeId($("youtubeUrl").value.trim());
+  if(!id){log("Bitte einen gültigen YouTube-Link einfügen.");return;}
+  const frame=document.createElement("iframe");
+  frame.src="https://www.youtube-nocookie.com/embed/"+encodeURIComponent(id)+"?playsinline=1&rel=0";
+  frame.title="YouTube Karaoke";
+  frame.allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share";
+  frame.allowFullscreen=true;
+  $("youtubePlayer").replaceChildren(frame);
+  log("YouTube-Video eingebettet. Wiedergabe direkt im Player starten.");
+});
+function enableRecordingButtons(){
+  $("recordStart").disabled=!(runtimeReady&&modelReady&&!recording);
+  $("recordStop").disabled=!recording;
+}
+$("loadModel").addEventListener("click",()=>{
+  if(!runtimeReady||modelLoading||modelReady)return;
+  modelLoading=true;
+  $("loadModel").disabled=true;
+  setModelStatus("Lade das mehrsprachige Tiny-Q5-Modell …");
+  const url="https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny-q5_1.bin";
+  loadRemote(url,"whisper.bin",31,p=>{$("bar").style.width=Math.round(p*100)+"%";},(dst,data)=>{
+    try{
+      modelBytes=data;
+      Module.FS_createDataFile("/",dst,data,true,true);
+      modelReady=true;
+      modelLoading=false;
+      setModelStatus("Modell geladen und lokal bereit. Du kannst jetzt das Mikrofon testen.");
+      enableRecordingButtons();
+    }catch(e){
+      modelLoading=false;
+      $("loadModel").disabled=false;
+      setModelStatus("Fehler beim Bereitstellen des Modells: "+e.message);
+    }
+  },()=>{
+    modelLoading=false;
+    $("loadModel").disabled=false;
+    setModelStatus("Download abgebrochen oder fehlgeschlagen. Bitte erneut versuchen.");
+  },message=>console.log(message));
+});
+function chooseMime(){
+  if(!window.MediaRecorder)return "";
+  const types=["audio/mp4","audio/webm;codecs=opus","audio/webm","audio/ogg;codecs=opus"];
+  return types.find(t=>MediaRecorder.isTypeSupported&&MediaRecorder.isTypeSupported(t))||"";
+}
+$("recordStart").addEventListener("click",async()=>{
+  if(!modelReady||recording)return;
+  try{
+    if(!navigator.mediaDevices?.getUserMedia) throw new Error("Mikrofonzugriff wird in diesem Browser nicht unterstützt. Bitte Safari über HTTPS verwenden.");
+    mediaStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:true},video:false});
+    chunks=[];
+    const mime=chooseMime();
+    mediaRecorder=mime?new MediaRecorder(mediaStream,{mimeType:mime}):new MediaRecorder(mediaStream);
+    mediaRecorder.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data);};
+    mediaRecorder.onerror=e=>log("Aufnahmefehler: "+(e.error?.message||"unbekannt"));
+    mediaRecorder.onstop=processRecording;
+    mediaRecorder.start(500);
+    recording=true;
+    $("recordStatus").textContent="Aufnahme läuft. Singe jetzt zum YouTube-Video …";
+    log("Mikrofon aktiv. Nach 10–20 Sekunden auf Aufnahme beenden tippen.");
+    enableRecordingButtons();
+  }catch(e){
+    $("recordStatus").textContent="Mikrofon konnte nicht gestartet werden: "+e.message;
+    if(mediaStream)mediaStream.getTracks().forEach(t=>t.stop());
+    mediaStream=null;
+  }
+});
+$("recordStop").addEventListener("click",()=>{
+  if(mediaRecorder&&recording){
+    recording=false;
+    $("recordStatus").textContent="Aufnahme wird verarbeitet …";
+    $("recordStop").disabled=true;
+    mediaRecorder.stop();
+    if(mediaStream)mediaStream.getTracks().forEach(t=>t.stop());
+    mediaStream=null;
+  }
+});
+async function processRecording(){
+  try{
+    const blob=new Blob(chunks,{type:mediaRecorder?.mimeType||"audio/mp4"});
+    chunks=[];
+    if(!blob.size)throw new Error("Die Aufnahme ist leer.");
+    $("recordStatus").textContent="Audio wird für Whisper vorbereitet …";
+    const AudioCtx=window.AudioContext||window.webkitAudioContext;
+    if(!AudioCtx)throw new Error("AudioContext wird nicht unterstützt.");
+    if(!audioContext)audioContext=new AudioCtx();
+    const decoded=await audioContext.decodeAudioData(await blob.arrayBuffer());
+    if(decoded.duration>45)throw new Error("Bitte für den ersten Test maximal 45 Sekunden aufnehmen.");
+    const sampleRate=16000;
+    const offline=new OfflineAudioContext(1,Math.max(1,Math.ceil(decoded.duration*sampleRate)),sampleRate);
+    const source=offline.createBufferSource();
+    source.buffer=decoded;
     source.connect(offline.destination);
     source.start(0);
-    const rendered = await offline.startRendering();
-    audioSamples = rendered.getChannelData(0);
-    $("audioStatus").textContent = "Audiodatei bereit: " + file.name + " · " + Math.round(decoded.duration) + " Sekunden.";
-    $("transcribe").disabled = $("modelStatus").dataset.ready !== "yes";
-  } catch (error) {
-    audioSamples = null;
-    $("audioStatus").textContent = "Datei nicht lesbar: " + error.message;
+    const rendered=await offline.startRendering();
+    audioSamples=rendered.getChannelData(0);
+    $("recordStatus").textContent="Aufnahme bereit: "+decoded.duration.toFixed(1)+" Sekunden.";
+    await transcribe();
+  }catch(e){
+    $("recordStatus").textContent="Audio konnte nicht verarbeitet werden: "+e.message;
+    enableRecordingButtons();
   }
-});
-
-$("transcribe").addEventListener("click", () => {
-  if (!audioSamples) return;
-  if ($("modelStatus").dataset.ready !== "yes") return;
-  $("transcribe").disabled = true;
-  $("runStatus").textContent = "Whisper wird initialisiert …";
-  $("output").value = "";
-  try {
-    if (!whisperInstance) whisperInstance = Module.init("whisper.bin");
-    if (!whisperInstance) throw new Error("Whisper konnte nicht initialisiert werden.");
-    $("runStatus").textContent = "Erkennung läuft lokal. Bitte warten und diese Seite nicht schließen.";
-    setTimeout(() => {
-      try {
-        const language = $("language").value;
-        const result = Module.full_default(whisperInstance, audioSamples, language, 1, false);
-        if (result) log(String(result));
-        $("runStatus").textContent = "Erkennung abgeschlossen. Prüfe den erkannten Text.";
-        $("copyText").disabled = !$("output").value.trim();
-      } catch (error) {
-        $("runStatus").textContent = "Fehler bei der Erkennung: " + error.message;
-      } finally {
-        $("transcribe").disabled = false;
-      }
-    }, 100);
-  } catch (error) {
-    $("runStatus").textContent = "Fehler: " + error.message;
-    $("transcribe").disabled = false;
+}
+async function transcribe(){
+  if(!audioSamples||!modelReady)return;
+  $("recordStart").disabled=true;
+  $("output").value="";
+  log("Whisper wird initialisiert …");
+  try{
+    if(!whisperInstance)whisperInstance=Module.init("whisper.bin");
+    if(!whisperInstance)throw new Error("Whisper konnte nicht initialisiert werden.");
+    log("Whisper erkennt die Aufnahme lokal. Bitte warten …");
+    await new Promise(resolve=>setTimeout(resolve,100));
+    const result=Module.full_default(whisperInstance,audioSamples,$("language").value,1,false);
+    const text=String(result||"").trim();
+    $("output").value=text;
+    if(!text)throw new Error("Whisper hat keinen Text zurückgegeben. Prova una registrazione più chiara.");
+    log("Riconoscimento completato. Testo disponibile qui sotto.");
+    $("copyText").disabled=false;
+  }catch(e){
+    log("Errore di riconoscimento: "+e.message);
+  }finally{
+    audioSamples=null;
+    enableRecordingButtons();
   }
+}
+$("copyText").addEventListener("click",async()=>{
+  try{await navigator.clipboard.writeText($("output").value);log("Testo copiato.");}
+  catch(e){log("Copia non disponibile: seleziona manualmente il testo.");}
 });
-$("copyText").addEventListener("click", async () => {
-  try {
-    await navigator.clipboard.writeText($("output").value);
-    $("runStatus").textContent = "Text wurde kopiert.";
-  } catch (e) {
-    $("runStatus").textContent = "Kopieren nicht möglich. Bitte Text manuell markieren.";
-  }
-});
-
-var Module = {
-  print: log,
-  printErr: log,
-  setStatus: text => log("WASM: " + text),
-  monitorRunDependencies: () => {}
-};
 </script>
+<script src="whisper.wasm/helpers.js"></script>
 <script src="whisper.wasm/main.js"></script>
 </body>
 </html>
