@@ -324,9 +324,9 @@ function syncLyrics() {
   if (!total) return;
 
   const playbackTime = currentMusicTime();
-  // Le righe LRC risultavano circa un secondo in anticipo rispetto all'audio.
-  // Manteniamo il ritardo di 1,0 s, ripristinato alla versione di riferimento 0.5.2.
-  const LYRICS_SYNC_DELAY_SECONDS = 1.0;
+  // Ritardiamo l'evidenziazione di 2,0 secondi rispetto ai timestamp LRC,
+  // per evitare che la frase successiva diventi verde mentre si canta quella corrente.
+  const LYRICS_SYNC_DELAY_SECONDS = 2.0;
   const time = Math.max(0, playbackTime - LYRICS_SYNC_DELAY_SECONDS);
   let index = -1;
 
@@ -353,8 +353,8 @@ function syncLyrics() {
   const box = $("lyricsDisplay");
   if (!box) return;
 
-  // Aggiorna l'evidenziazione solo quando cambia la riga: la temporizzazione
-  // originale (YouTube/LRC e ritardo di 1,0 s) resta invariata.
+  // Aggiorna l'evidenziazione solo quando cambia la riga; il ritardo di 2,0 s
+  // viene applicato in modo uniforme alle righe LRC e ai tempi appresi.
   if (index !== activeLyricIndex) {
     activeLyricIndex = index;
     box.querySelectorAll("[data-index]").forEach((row, i) => {
