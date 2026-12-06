@@ -3,7 +3,7 @@
 "use strict";
 
 /*
- * GREEN KARAOKE – Test 0.3.1
+ * GREEN KARAOKE – Test 0.4.0
  * Kamera + Mikrofon + Liedtext-Overlay + Aufnahme.
  * YouTube-Audio wird nicht direkt abgegriffen: Das Mikrofon nimmt den
  * Ton auf, der aus dem iPhone-Lautsprecher kommt.
@@ -35,6 +35,9 @@ let plainLines = [];
 let mediaUrl = null;
 let animationFrame = null;
 let activeLyricIndex = -1;
+let lineTimes = [];
+let learningSync = false;
+let learnedTimes = [];
 let isStarting = false;
 
 const songQuery = () => value("songSearch");
@@ -219,6 +222,11 @@ function renderLyrics() {
   const raw = value("lyricsText");
   lyrics = parseLrc(raw);
   plainLines = lyrics.length ? [] : raw.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+  lineTimes = [];
+  if (!lyrics.length && plainLines.length) {
+    const saved = loadSavedLineTimes();
+    if (saved && saved.length === plainLines.length) lineTimes = saved;
+  }
   box.replaceChildren();
   activeLyricIndex = -1;
 
@@ -238,11 +246,13 @@ function renderLyrics() {
 
   status("karaokeStatus", lyrics.length
     ? "LRC-Text geladen. Zeilengenaue Synchronisierung aktiv."
-    : "Liedtext geladen. Automatischer Karaoke-Textlauf wird mit der Musikdauer berechnet.");
+    : lineTimes.length
+      ? "Gespeicherte Zeilen-Synchronisierung geladen."
+      : "Text geladen. Für die genaue Synchronisierung bitte einmal die Zeilenzeiten einlernen.");
   syncLyrics();
 }
 
-click("showLyrics", renderLyrics);
+click("showLyrics", () => { renderLyrics(); updateSyncControls(); });
 
 function syncLyrics() {
   const total = lyrics.length || plainLines.length;
@@ -256,10 +266,11 @@ function syncLyrics() {
       if (lyrics[i].time <= time) index = i;
       else break;
     }
-  } else if (plainLines.length) {
-    const duration = currentMusicDuration();
-    const secondsPerLine = duration > 0 ? duration / plainLines.length : 4;
-    index = Math.min(plainLines.length - 1, Math.floor(time / Math.max(secondsPerLine, 1)));
+  } else if (plainLines.length && lineTimes.length === plainLines.length) {
+    for (let i = 0; i < lineTimes.length; i++) {
+      if (lineTimes[i] <= time) index = i;
+      else break;
+    }
   }
 
   if (index === activeLyricIndex) return;
@@ -419,6 +430,81 @@ async function startCamera() {
   }
 }
 click("startCamera", startCamera);
+
+function songSyncKey() {
+  return "green-karaoke-sync:" + (videoId || songQuery() || $("audioName")?.textContent || "default");
+}
+
+function loadSavedLineTimes() {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(songSyncKey()) || "null");
+    return Array.isArray(parsed) && parsed.every(Number.isFinite) ? parsed : [];
+  } catch (error) {
+    return [];
+  }
+}
+
+function updateSyncControls() {
+  const mark = $("syncMarkLine");
+  const save = $("syncSave");
+  const start = $("syncLearnStart");
+  if (mark) mark.disabled = !learningSync;
+  if (save) save.disabled = !learningSync || learnedTimes.length !== plainLines.length;
+  if (start) start.disabled = !plainLines.length || lyrics.length > 0;
+  if (mark) mark.textContent = learningSync
+    ? "Segna riga " + Math.min(learnedTimes.length + 1, plainLines.length) + " di " + plainLines.length
+    : "Segna prossima riga";
+}
+
+click("syncLearnStart", () => {
+  if (!plainLines.length || lyrics.length) {
+    status("syncStatus", "Inserisci prima un testo normale, non un file LRC.");
+    return;
+  }
+  learnedTimes = [];
+  learningSync = true;
+  lineTimes = [];
+  activeLyricIndex = -1;
+  if (!startMusic()) {
+    learningSync = false;
+    updateSyncControls();
+    status("syncStatus", "Prima carica e riconosci un brano YouTube oppure scegli una traccia locale.");
+    return;
+  }
+  updateSyncControls();
+  status("syncStatus", "Brano in riproduzione. Tocca «Segna prossima riga» all'inizio di ogni frase cantata.");
+});
+
+click("syncMarkLine", () => {
+  if (!learningSync) return;
+  const now = currentMusicTime();
+  if (learnedTimes.length && now <= learnedTimes[learnedTimes.length - 1]) {
+    status("syncStatus", "Il tempo deve essere successivo alla riga precedente.");
+    return;
+  }
+  learnedTimes.push(now);
+  updateSyncControls();
+  status("syncStatus", "Segnata riga " + learnedTimes.length + " di " + plainLines.length + ".");
+  if (learnedTimes.length === plainLines.length) {
+    status("syncStatus", "Tutte le righe segnate. Premi «Salva sincronizzazione».");
+  }
+});
+
+click("syncSave", () => {
+  if (!learningSync || learnedTimes.length !== plainLines.length) return;
+  try {
+    localStorage.setItem(songSyncKey(), JSON.stringify(learnedTimes));
+    lineTimes = [...learnedTimes];
+    learningSync = false;
+    activeLyricIndex = -1;
+    updateSyncControls();
+    syncLyrics();
+    status("syncStatus", "Sincronizzazione salvata su questo iPhone. Ora puoi riavviare il brano e cantare seguendo il testo.");
+    status("karaokeStatus", "Sincronizzazione personalizzata pronta.");
+  } catch (error) {
+    status("syncStatus", "Non è stato possibile salvare la sincronizzazione su questo dispositivo.");
+  }
+});
 
 function startMusic() {
   const audio = $("audioPlayer");
