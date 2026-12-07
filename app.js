@@ -30,6 +30,7 @@ let recorder = null;
 let recordingStream = null;
 let recordingChunks = [];
 let recordingUrl = null;
+let recordingFileName = "";
 let lyrics = [];
 let lyricsSourceDuration = 0;
 let plainLines = [];
@@ -519,7 +520,8 @@ const tropicalScenes = [
   { sky1:"#ffb36c",sky2:"#ef6b53",sea:"#176b78",sand:"#b87549",sun:"#fff0b2",cloud:"#ffe0b8" },
   { sky1:"#f8a6a0",sky2:"#b85c78",sea:"#174e68",sand:"#94634f",sun:"#ffe4a2",cloud:"#ffd1c7" },
   { sky1:"#ffcf82",sky2:"#db7657",sea:"#236b70",sand:"#c18a59",sun:"#fff3c4",cloud:"#ffe6bd" },
-  { sky1:"#a98bb8",sky2:"#e97866",sea:"#163e59",sand:"#76505a",sun:"#ffe2a4",cloud:"#eac5d0" }
+  { sky1:"#a98bb8",sky2:"#e97866",sea:"#163e59",sand:"#76505a",sun:"#ffe2a4",cloud:"#eac5d0" },
+  { sky1:"#7fc4c2",sky2:"#e58c73",sea:"#14566a",sand:"#d6a16d",sun:"#fff1c2",cloud:"#e4f2e7" }
 ];
 
 function drawPalm(ctx,x,y,scale,sway) {
@@ -625,7 +627,7 @@ async function prepareTropicalBackground() {
   }
   if(!personCanvas){personCanvas=document.createElement("canvas");personCanvas.width=720;personCanvas.height=1280;personContext=personCanvas.getContext("2d");}
   backgroundSceneStart=performance.now();backgroundSceneIndex=0;
-  status("backgroundStatus","Ritaglio persona pronto. Quattro scene tropicali animate si alterneranno ogni 18 secondi.");
+  status("backgroundStatus","Ritaglio persona pronto. Cinque scene tropicali animate si alterneranno ogni 18 secondi.");
 }
 $("tropicalBackground")?.addEventListener("change",async event=>{
   backgroundEnabled=event.target.checked;
@@ -848,6 +850,7 @@ function startRecording() {
   // YouTube resta la sorgente musicale; voce e musica vengono catturate dal microfono iPhone.
   // Inizia sempre una sessione nuova: non lasciare esportabile il filmato precedente.
   recordingChunks = [];
+  recordingFileName = "green-karaoke-" + new Date().toISOString().replace(/[:.]/g,"-");
   if (recordingUrl) URL.revokeObjectURL(recordingUrl);
   recordingUrl = null;
   const oldDownload = $("recordDownload");
@@ -894,10 +897,9 @@ function startRecording() {
 
     const download = $("recordDownload");
     download.href = recordingUrl;
-    const freshName = "green-karaoke-" + new Date().toISOString().replace(/[:.]/g,"-");
     download.download = type.includes("mp4")
-      ? freshName + ".mp4"
-      : freshName + ".webm";
+      ? recordingFileName + ".mp4"
+      : recordingFileName + ".webm";
     download.hidden = false;
     const exportButton = $("recordExport");
     if (exportButton) exportButton.hidden = false;
@@ -1000,7 +1002,7 @@ async function exportRecordingToPhotos() {
   const type = recorder?.mimeType || recordingChunks[0]?.type || "video/mp4";
   const extension = type.includes("mp4") ? "mp4" : type.includes("quicktime") ? "mov" : "webm";
   const blob = new Blob(recordingChunks, { type });
-  const file = new File([blob], "green-karaoke." + extension, { type, lastModified: Date.now() });
+  const file = new File([blob], (recordingFileName || ("green-karaoke-" + Date.now())) + "." + extension, { type, lastModified: Date.now() });
   try {
     if (typeof navigator.share === "function" && typeof navigator.canShare === "function" && navigator.canShare({ files: [file] })) {
       await navigator.share({ files: [file], title: "GREEN KARAOKE" });
@@ -1010,7 +1012,7 @@ async function exportRecordingToPhotos() {
     const link = $("recordDownload");
     if (link) {
       link.href = recordingUrl;
-      link.download = "green-karaoke." + extension;
+      link.download = (recordingFileName || ("green-karaoke-" + Date.now())) + "." + extension;
       link.hidden = false;
       status("recordStatus", "Condivisione diretta non disponibile. Apri il file scaricato e usa Condividi > Salva video.");
       link.click();
@@ -1033,10 +1035,10 @@ click("stageStartMusic",()=>{
   $("stageStartMusic").hidden=true;
   status("karaokeStatus","Videoclip in riproduzione. La tua voce e la scena tropicale sono visibili sul palco.");
 });
-click("enterStageMode",()=>{
+click("enterStageMode",async()=>{
   if(!cameraStream||!$("karaokeCanvas")){
-    status("cameraStatus","Per aprire il palco, avvia prima fotocamera e microfono.");
-    return;
+    const ready = await startCamera();
+    if(!ready || !cameraStream || !$("karaokeCanvas")) return;
   }
   // La modalità palco è indipendente dal player: può essere aperta anche
   // con una traccia locale o prima che YouTube abbia terminato il caricamento.
