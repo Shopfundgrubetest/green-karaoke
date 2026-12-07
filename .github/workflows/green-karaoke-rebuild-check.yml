@@ -16,7 +16,7 @@ jobs:
           node-version: '22'
       - name: JavaScript syntax
         run: node --check rebuild/app.js
-      - name: Required controls and files
+      - name: Required controls and mobile guard
         run: |
           python - <<'PY'
           from pathlib import Path
@@ -24,14 +24,14 @@ jobs:
           html=Path('rebuild/index.html').read_text()
           js=Path('rebuild/app.js').read_text()
           css=Path('rebuild/style.css').read_text()
-          ids=set(re.findall(r'id="([^"]+)"',html))
-          refs=set(re.findall(r'\$("([^"]+)"\)',js))
-          missing=sorted(refs-ids)
-          assert not missing, f'Missing DOM ids: {missing}'
           required=['stageRecord','stageStop','stageSave','startCamera','stopCamera','searchLyrics','loadLyrics','audioFile','videoFile','lyricsFile']
-          absent=[x for x in required if x not in ids]
+          absent=[x for x in required if f'id="{x}"' not in html]
           assert not absent, f'Missing required controls: {absent}'
-          assert '0.8' in Path('rebuild/README.md').read_text(), '0.8-second lyric lead missing from acceptance spec'
-          assert 'overflow-x:hidden' in css or 'overflow-x: clip' in css, 'No explicit horizontal overflow guard'
-          print(f'PASS: {len(ids)} DOM ids, {len(refs)} JS references, required controls present')
+          refs=set(re.findall(r'\$\("([^"]+)"\)',js))
+          ids=set(re.findall(r'id="([^"]+)"',html))
+          missing=sorted(refs-ids)
+          assert not missing, f'Missing JS DOM references: {missing}'
+          assert '0.8' in Path('rebuild/README.md').read_text(), '0.8-second lyric lead missing'
+          assert 'overflow-x:hidden' in css or 'overflow-x: clip' in css, 'No horizontal overflow guard'
+          print(f'PASS: {len(ids)} DOM ids; {len(refs)} JS references; required controls present')
           PY
