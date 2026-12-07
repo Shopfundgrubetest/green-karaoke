@@ -28,6 +28,7 @@ let cameraStream = null;
 let micStream = null;
 let recorder = null;
 let recordingStream = null;
+let recordingCanvasTrack = null;
 let recordingChunks = [];
 let recordingUrl = null;
 let lyrics = [];
@@ -591,6 +592,11 @@ function renderCompositedFrame(now) {
 function drawKaraokeFrame(now=performance.now()) {
   if(!cameraStream)return;
   renderCompositedFrame(now);
+  // Forza l’invio del fotogramma corrente al MediaRecorder su Safari iOS.
+  // Il microfono resta indipendente; chiediamo un frame dopo ogni composizione.
+  if(recordingCanvasTrack?.readyState==="live" && typeof recordingCanvasTrack.requestFrame==="function"){
+    recordingCanvasTrack.requestFrame();
+  }
   if(backgroundEnabled&&selfieSegmenter&&!segmentationBusy&&now-lastSegmentationAt>90){
     segmentationBusy=true;lastSegmentationAt=now;
     selfieSegmenter.send({image:$("cameraPreview")}).catch(error=>{status("backgroundStatus","Ritaglio automatico non disponibile: "+error.message);}).finally(()=>{segmentationBusy=false;});
@@ -840,9 +846,19 @@ function makeRecordingStream() {
   const audioTracks = micStream?.getAudioTracks().filter(track => track.readyState === "live" && track.enabled) || [];
   if (!audioTracks.length) throw new Error("Mikrofonspur fehlt. Bitte Aufnahme erneut starten und Mikrofon erlauben.");
 
-  const canvasStream = canvas.captureStream(30);
+  // Modalità manuale: ogni frame viene richiesto dopo il disegno completo
+  // del volto e dello sfondo. Evita che Safari/iOS registri solo il primo frame.
+  const canvasStream = canvas.captureStream(0);
   const videoTracks = canvasStream.getVideoTracks();
   if (!videoTracks.length) throw new Error("Kameravideo fehlt.");
+  recordingCanvasTrack = videoTracks[0];
+  if (typeof recordingCanvasTrack.requestFrame !== "function") {
+    // Fallback per browser che non espongono requestFrame.
+    canvasStream.getTracks().forEach(track => track.stop());
+    recordingCanvasTrack = null;
+    return new MediaStream([...canvas.captureStream(30).getVideoTracks(), ...audioTracks]);
+  }
+  recordingCanvasTrack.requestFrame();
   return new MediaStream([...videoTracks, ...audioTracks]);
 }
 
@@ -910,6 +926,7 @@ function startRecording() {
       recordingStream.getVideoTracks().forEach(track => track.stop());
       recordingStream = null;
     }
+    recordingCanvasTrack = null;
     const startButton = $("recordStart");
     const stopButton = $("recordStop");
     if (startButton) startButton.disabled = false;
