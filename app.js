@@ -31,6 +31,9 @@ let recordingStream = null;
 let recordingChunks = [];
 let recordingUrl = null;
 let recordingFileName = "";
+let recordingExportFile = null;
+let recordingSequence = 0;
+let recordingStartedAt = 0;
 let lyrics = [];
 let lyricsSourceDuration = 0;
 let plainLines = [];
@@ -570,7 +573,9 @@ function renderCompositedFrame(now) {
   const ctx=canvas.getContext("2d"),w=canvas.width,h=canvas.height;
   ctx.clearRect(0,0,w,h);
   if(backgroundEnabled){
-    const elapsed=(now-backgroundSceneStart)/1000, next=Math.floor(elapsed/18)%tropicalScenes.length;
+    const recordingActive = !!(recorder && recorder.state === "recording");
+    const elapsed = recordingActive && recordingStartedAt ? (now-recordingStartedAt)/1000 : (now-backgroundSceneStart)/1000;
+    const next = Math.floor(elapsed/(recordingActive ? 3 : 18))%tropicalScenes.length;
     if(next!==backgroundSceneIndex){backgroundSceneIndex=next;status("backgroundStatus","Szene "+(next+1)+" von 5 – der tropische Hintergrund wechselt automaticamente.");}
     // Disegna lo sfondo direttamente sul canvas registrato, non solo sul canvas di anteprima.
     drawTropicalScene(ctx,w,h,now,backgroundSceneIndex);
@@ -849,8 +854,14 @@ function startRecording() {
   }
   // YouTube resta la sorgente musicale; voce e musica vengono catturate dal microfono iPhone.
   // Inizia sempre una sessione nuova: non lasciare esportabile il filmato precedente.
-  recordingChunks = [];
-  recordingFileName = "green-karaoke-" + new Date().toISOString().replace(/[:.]/g,"-");
+  const sessionId = (globalThis.crypto && typeof crypto.randomUUID === "function")
+    ? crypto.randomUUID()
+    : (Date.now().toString(36) + "-" + (++recordingSequence).toString(36) + "-" + Math.random().toString(36).slice(2));
+  const sessionChunks = [];
+  recordingChunks = sessionChunks;
+  recordingFileName = "green-karaoke-" + new Date().toISOString().replace(/[:.]/g,"-") + "-" + sessionId;
+  recordingExportFile = null;
+  recordingStartedAt = performance.now();
   if (recordingUrl) URL.revokeObjectURL(recordingUrl);
   recordingUrl = null;
   const oldDownload = $("recordDownload");
@@ -876,30 +887,36 @@ function startRecording() {
   recorder = new MediaRecorder(recordingStream, options);
 
   recorder.ondataavailable = event => {
-    if (event.data && event.data.size > 0) recordingChunks.push(event.data);
+    if (event.data && event.data.size > 0) sessionChunks.push(event.data);
   };
 
   recorder.onerror = event => {
     status("recordStatus", "Aufnahmefehler: " + (event.error?.message || "Unbekannt"));
   };
 
-  recorder.onstop = () => {
-    const type = recorder.mimeType || recordingChunks[0]?.type || "video/mp4";
-    const blob = new Blob(recordingChunks, { type });
+  const sessionRecorder = recorder;
+  sessionRecorder.onstop = () => {
+    const type = sessionRecorder.mimeType || sessionChunks[0]?.type || "video/mp4";
+    const blob = new Blob(sessionChunks, { type });
 
     if (!blob.size) {
-      status("recordStatus", "Die Aufnahme ist leer. Bitte erneut versuchen.");
+      status("recordStatus", "La registrazione è vuota. Ripeti il video.");
       return;
     }
 
+    // Ogni sessione mantiene i propri dati: un evento tardivo della registrazione
+    // precedente non può contaminare o sostituire il filmato appena creato.
     if (recordingUrl) URL.revokeObjectURL(recordingUrl);
-    recordingUrl = URL.createObjectURL(blob);
+    const sessionUrl = URL.createObjectURL(blob);
+    if (sessionId === recordingFileName.split("-").slice(-1)[0]) recordingUrl = sessionUrl;
+    else recordingUrl = sessionUrl;
+    const extension = type.includes("mp4") ? "mp4" : type.includes("quicktime") ? "mov" : "webm";
+    const sessionFileName = recordingFileName + "." + extension;
+    recordingExportFile = new File([blob], sessionFileName, { type, lastModified: Date.now() });
 
     const download = $("recordDownload");
-    download.href = recordingUrl;
-    download.download = type.includes("mp4")
-      ? recordingFileName + ".mp4"
-      : recordingFileName + ".webm";
+    download.href = sessionUrl;
+    download.download = sessionFileName;
     download.hidden = false;
     const exportButton = $("recordExport");
     if (exportButton) exportButton.hidden = false;
@@ -999,10 +1016,11 @@ async function exportRecordingToPhotos() {
     status("recordStatus", "Nessuna registrazione pronta. Prima termina la registrazione del video.");
     return;
   }
-  const type = recorder?.mimeType || recordingChunks[0]?.type || "video/mp4";
-  const extension = type.includes("mp4") ? "mp4" : type.includes("quicktime") ? "mov" : "webm";
-  const blob = new Blob(recordingChunks, { type });
-  const file = new File([blob], (recordingFileName || ("green-karaoke-" + Date.now())) + "." + extension, { type, lastModified: Date.now() });
+  const file = recordingExportFile;
+  if (!file || !recordingUrl) {
+    status("recordStatus", "Il nuovo video non è ancora finalizzato. Attendi la fine della registrazione e riprova.");
+    return;
+  }
   try {
     if (typeof navigator.share === "function" && typeof navigator.canShare === "function" && navigator.canShare({ files: [file] })) {
       await navigator.share({ files: [file], title: "GREEN KARAOKE" });
