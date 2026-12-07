@@ -44,7 +44,9 @@ jobs:
             sceneRotation: s.includes('recordingActive ? 3 : 18'),
             keepMicAlive: s.includes('sessionStream.getVideoTracks().forEach(track => track.stop())'),
             lyricsRecorded: s.includes('function drawStageLyrics(ctx,w,h)') && s.includes('drawStageLyrics(ctx,w,h);'),
-            whitespaceWrap: s.includes('text.split(/\\s+/)')
+            whitespaceWrap: s.includes('text.split(/\\s+/)'),
+            greenLyricOverlay: s.includes('ctx.fillStyle = "#25cf83"'),
+            roundRectFallback: s.includes('else ctx.rect(left, top, boxWidth, boxHeight)')
           };
           console.log(checks);
           const failed = Object.entries(checks).filter(([, ok]) => !ok);
