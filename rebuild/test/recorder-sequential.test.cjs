@@ -18,6 +18,7 @@ class Element {
  addEventListener(k,fn){this.handlers[k]=fn}
  append(...x){this.children.push(...x)}
  replaceChildren(...x){this.children=x}
+ removeAttribute(name){if(name==="href")this.href=""}
  getContext(){return context2d}
  captureStream(){return new FakeStream([new FakeTrack("video","canvas-"+Math.random())])}
  play(){this.paused=false;return Promise.resolve()}
