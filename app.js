@@ -40,6 +40,7 @@ let lyricsSourceDuration = 0;
 let plainLines = [];
 let mediaUrl = null;
 let animationFrame = null;
+let cameraVideoFrameCallbackId = null;
 let activeLyricIndex = -1;
 let lineTimes = [];
 let learningSync = false;
@@ -658,13 +659,43 @@ function renderCompositedFrame(now) {
 }
 function drawKaraokeFrame(now=performance.now()) {
   if(!cameraStream)return;
-  renderCompositedFrame(now);
+  const preview=$("cameraPreview");
+  try {
+    renderCompositedFrame(now);
+  } catch(error) {
+    // Un singolo frame non valido (per esempio una maschera MediaPipe scaduta)
+    // non deve interrompere per sempre il video registrato.
+    try {
+      const canvas=$("karaokeCanvas"),ctx=canvas?.getContext("2d");
+      if(ctx&&preview&&cameraStream){
+        ctx.clearRect(0,0,canvas.width,canvas.height);
+        if(backgroundEnabled) drawTropicalScene(ctx,canvas.width,canvas.height,now,backgroundSceneIndex);
+        drawPortraitCover(ctx,preview,canvas.width,canvas.height,true);
+        drawStageLyrics(ctx,canvas.width,canvas.height);
+      }
+    } catch(fallbackError) {
+      console.warn("GREEN KARAOKE frame fallback:",fallbackError);
+    }
+    if(!drawKaraokeFrame.lastFrameWarning){
+      status("backgroundStatus","Ripristino automatico del fotogramma video attivo.");
+      drawKaraokeFrame.lastFrameWarning=true;
+    }
+  }
   if(backgroundEnabled&&selfieSegmenter&&!segmentationBusy&&now-lastSegmentationAt>90){
     segmentationBusy=true;lastSegmentationAt=now;
-    selfieSegmenter.send({image:$("cameraPreview")}).catch(error=>{status("backgroundStatus","Ritaglio automatico non disponibile: "+error.message);}).finally(()=>{segmentationBusy=false;});
+    selfieSegmenter.send({image:preview}).catch(error=>{
+      status("backgroundStatus","Ritaglio automatico non disponibile: "+error.message);
+    }).finally(()=>{segmentationBusy=false;});
   }
-  animationFrame=requestAnimationFrame(drawKaraokeFrame);
+  // Su Safari iPhone sincronizza il disegno ai fotogrammi reali della camera.
+  // Il fallback RAF mantiene la compatibilità con browser meno recenti.
+  if(preview&&typeof preview.requestVideoFrameCallback==="function"){
+    cameraVideoFrameCallbackId=preview.requestVideoFrameCallback((timestamp)=>drawKaraokeFrame(timestamp));
+  } else {
+    animationFrame=requestAnimationFrame(drawKaraokeFrame);
+  }
 }
+drawKaraokeFrame.lastFrameWarning=false;
 async function prepareTropicalBackground() {
   backgroundEnabled=$("tropicalBackground")?.checked!==false;
   if(!backgroundEnabled){status("backgroundStatus","Sfondo originale della fotocamera attivo.");return;}
@@ -736,6 +767,10 @@ async function startCamera() {
       status("backgroundStatus","Sfondo tropicale non inizializzato: "+backgroundError.message+". La videocamera normale resta disponibile.");
     }
     if (animationFrame) cancelAnimationFrame(animationFrame);
+    const framePreview=$("cameraPreview");
+    if(cameraVideoFrameCallbackId!==null&&typeof framePreview?.cancelVideoFrameCallback==="function") framePreview.cancelVideoFrameCallback(cameraVideoFrameCallbackId);
+    cameraVideoFrameCallbackId=null;
+    drawKaraokeFrame.lastFrameWarning=false;
     drawKaraokeFrame();
 
     status("cameraStatus",
@@ -1148,6 +1183,9 @@ click("stopCamera", async () => {
     recordingStream = null;
   }
   if (animationFrame) cancelAnimationFrame(animationFrame);
+  const framePreview=$("cameraPreview");
+  if(cameraVideoFrameCallbackId!==null&&typeof framePreview?.cancelVideoFrameCallback==="function") framePreview.cancelVideoFrameCallback(cameraVideoFrameCallbackId);
+  cameraVideoFrameCallbackId=null;
   segmentationMask=null;
 
   const preview = $("cameraPreview");
