@@ -1055,12 +1055,13 @@ click("stageRecordHelp", () => {
 async function exportRecordingToPhotos() {
   const file = recordingExportFile;
   const url = recordingUrl;
-  if (!file || !url) {
+  if (!url) {
     status("recordStatus","Nessuna registrazione nuova pronta. Termina prima la registrazione corrente.");
     return;
   }
+  const fallbackName = (recordingFileName || "green-karaoke") + (url && recordingExportFile?.type?.includes("mp4") ? ".mp4" : ".webm");
   try {
-    if (typeof navigator.share === "function" && typeof navigator.canShare === "function" && navigator.canShare({files:[file]})) {
+    if (file && typeof navigator.share === "function" && typeof navigator.canShare === "function" && navigator.canShare({files:[file]})) {
       await navigator.share({files:[file],title:"GREEN KARAOKE"});
       status("recordStatus","Condivisione aperta. Nel menu iPhone scegli «Salva video» per inserirlo in Foto.");
       return;
@@ -1068,7 +1069,7 @@ async function exportRecordingToPhotos() {
     const link = $("recordDownload");
     if (link) {
       link.href = url;
-      link.download = file.name;
+      link.download = file?.name || fallbackName;
       link.hidden = false;
       status("recordStatus","Condivisione diretta non disponibile. Apri il file e usa Condividi > Salva video.");
       link.click();
