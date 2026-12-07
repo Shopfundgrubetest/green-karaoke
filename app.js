@@ -387,47 +387,48 @@ function syncLyrics() {
   const total = lyrics.length || plainLines.length;
   if (!total) return;
 
-  // Le righe future non vengono mostrate: il testo compare solo quando
-  // l'orologio del player raggiunge la relativa marcatura LRC.
-  // Nessun ritardo globale aggiunto: il timestamp LRC è già il tempo di avvio.
+  // La frase seguente appare 0,8 secondi prima, senza anticipare il verde.
   const time = currentMusicTime();
+  const anticipation = 0.8;
   let index = -1;
+  let times = [];
 
   if (lyrics.length) {
-    for (let i = 0; i < lyrics.length; i++) {
-      if (lyrics[i].time <= time) index = i;
-      else break;
-    }
+    times = lyrics.map(line => line.time);
   } else if (plainLines.length && lineTimes.length === plainLines.length) {
-    for (let i = 0; i < lineTimes.length; i++) {
-      if (lineTimes[i] <= time) index = i;
-      else break;
-    }
+    times = [...lineTimes];
   } else if (plainLines.length) {
-    // Mantiene il comportamento precedente per testo senza marcatori:
-    // evidenziazione progressiva distribuita sulla durata del brano.
     const duration = currentMusicDuration();
     const secondsPerLine = duration > 0 ? duration / plainLines.length : 4;
-    index = Math.min(plainLines.length - 1,
-      Math.floor(time / Math.max(secondsPerLine, 1)));
+    times = plainLines.map((_, i) => i * Math.max(secondsPerLine, 1));
   }
+
+  for (let i = 0; i < times.length; i++) {
+    if (times[i] <= time) index = i;
+    else break;
+  }
+
+  const nextIndex = index + 1;
+  const nextIsUpcoming = nextIndex < total &&
+    times[nextIndex] > time &&
+    times[nextIndex] - time <= anticipation;
 
   const box = $("lyricsDisplay");
   if (!box) return;
 
-  if (index !== activeLyricIndex) {
-    activeLyricIndex = index;
-    box.querySelectorAll("[data-index]").forEach((row, i) => {
-      row.classList.toggle("active", i === index);
-    });
+  if (index !== activeLyricIndex) activeLyricIndex = index;
+  box.querySelectorAll("[data-index]").forEach((row, i) => {
+    row.classList.toggle("active", i === index);
+    row.classList.toggle("upcoming", i === nextIndex && nextIsUpcoming);
+  });
 
-    // Non spostare la pagina mentre il testo segue la canzone.
-  }
-
-  // Mantiene sincronizzato anche il testo sovrapposto alla modalità palco.
-  const activeRow = box.querySelector(".active");
+  // Il canvas registrato riceve le stesse due frasi: corrente verde,
+  // successiva bianca. Il timestamp musicale continua a decidere il verde.
+  const rows = box.querySelectorAll("[data-index]");
+  const activeText = index >= 0 ? rows[index]?.textContent || "" : "";
+  const upcomingText = nextIsUpcoming ? rows[nextIndex]?.textContent || "" : "";
   const stageLine = $("stageLyrics");
-  if (stageLine) stageLine.textContent = activeRow?.textContent || "";
+  if (stageLine) stageLine.textContent = [activeText, upcomingText].filter(Boolean).join("\n");
 }
 window.setInterval(syncLyrics, 200);
 
