@@ -168,7 +168,10 @@ window.onYouTubeIframeAPIReady = () => {
 click("openTikTokSearch", () => {
   const query = value("songSearch") || songQuery() || value("lyricsSearch");
   const url = "https://www.tiktok.com/search?q=" + encodeURIComponent(query || "karaoke");
-  window.open(url, "_blank", "noopener");
+  // Safari iPhone può bloccare window.open anche da alcuni contesti PWA.
+  // Navigazione nella stessa scheda: niente popup e inoltro diretto a TikTok.
+  status("linkStatus", "Apro TikTok per cercare: " + (query || "karaoke"));
+  window.location.assign(url);
 });
 
 click("recognizeLink", () => {
