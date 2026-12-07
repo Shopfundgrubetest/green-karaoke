@@ -18,9 +18,9 @@ label{display:block;font-weight:750;margin-top:10px}
 .stage-placeholder{padding:12px;color:#fff;text-align:center;font-size:13px}
 .stage-actions{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
 body.stage-fullscreen{overflow:hidden}
-body.stage-fullscreen header,body.stage-fullscreen main>section:not(:has(#karaokeStage)),body.stage-fullscreen footer{display:none!important}
+body.stage-fullscreen header,body.stage-fullscreen main>section:not(.stage-active-section),body.stage-fullscreen footer{display:none!important}
 body.stage-fullscreen main{position:fixed;inset:0;z-index:9999;max-width:none;width:100%;height:100dvh;padding:0;margin:0;background:#000}
-body.stage-fullscreen main>section:has(#karaokeStage){position:absolute;inset:0;margin:0;padding:0;border:0;border-radius:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#000}
+body.stage-fullscreen main>section.stage-active-section{position:absolute;inset:0;margin:0;padding:0;border:0;border-radius:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#000}
 body.stage-fullscreen #karaokeStage{width:min(100vw,56.25dvh);height:min(100dvh,177.78vw);max-width:none;max-height:none;margin:0;border-radius:0}
 body.stage-fullscreen #cameraPreview,body.stage-fullscreen .filebox,body.stage-fullscreen #startCamera,body.stage-fullscreen #stopCamera,body.stage-fullscreen #cameraStatus,body.stage-fullscreen .stage-actions,body.stage-fullscreen .stage-actions~.small{display:none!important}
 
