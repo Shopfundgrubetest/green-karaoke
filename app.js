@@ -29,6 +29,10 @@ let micStream = null;
 let recorder = null;
 let recordingStream = null;
 let recordingChunks = [];
+let recordingFileName = "";
+let recordingExportFile = null;
+let recordingSequence = 0;
+let recordingStartedAt = 0;
 let recordingUrl = null;
 let lyrics = [];
 let lyricsSourceDuration = 0;
@@ -519,7 +523,8 @@ const tropicalScenes = [
   { sky1:"#ffb36c",sky2:"#ef6b53",sea:"#176b78",sand:"#b87549",sun:"#fff0b2",cloud:"#ffe0b8" },
   { sky1:"#f8a6a0",sky2:"#b85c78",sea:"#174e68",sand:"#94634f",sun:"#ffe4a2",cloud:"#ffd1c7" },
   { sky1:"#ffcf82",sky2:"#db7657",sea:"#236b70",sand:"#c18a59",sun:"#fff3c4",cloud:"#ffe6bd" },
-  { sky1:"#a98bb8",sky2:"#e97866",sea:"#163e59",sand:"#76505a",sun:"#ffe2a4",cloud:"#eac5d0" }
+  { sky1:"#a98bb8",sky2:"#e97866",sea:"#163e59",sand:"#76505a",sun:"#ffe2a4",cloud:"#eac5d0" },
+  { sky1:"#7fc4c2",sky2:"#e58c73",sea:"#14566a",sand:"#d6a16d",sun:"#fff1c2",cloud:"#e4f2e7" }
 ];
 
 function drawPalm(ctx,x,y,scale,sway) {
@@ -562,27 +567,92 @@ function drawPortraitCover(ctx,source,w,h,mirror=true) {
   ctx.drawImage(source,sx,sy,cw,ch,0,0,w,h);
   ctx.restore();
 }
+function drawStageLyrics(ctx,w,h) {
+  const text = $("stageLyrics")?.textContent?.trim() || "";
+  if (!text) return;
+  const boxWidth = w * 0.90;
+  const left = w * 0.05;
+  const fontSize = Math.round(w * 0.042);
+  const lineHeight = Math.round(fontSize * 1.22);
+  const paddingX = Math.round(w * 0.025);
+  const paddingY = Math.round(h * 0.012);
+  ctx.save();
+  ctx.font = "850 " + fontSize + "px system-ui, -apple-system, sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  const words = text.split(/\s+/);
+  const lines = [];
+  let line = "";
+  const maxTextWidth = boxWidth - paddingX * 2;
+  for (const word of words) {
+    const candidate = line ? line + " " + word : word;
+    if (line && ctx.measureText(candidate).width > maxTextWidth) {
+      lines.push(line);
+      line = word;
+    } else {
+      line = candidate;
+    }
+  }
+  if (line) lines.push(line);
+  const maxLines = 3;
+  const visibleLines = lines.slice(0, maxLines);
+  const boxHeight = visibleLines.length * lineHeight + paddingY * 2;
+  const top = h * 0.95 - boxHeight;
+  const radius = Math.round(w * 0.018);
+  ctx.fillStyle = "rgba(0,0,0,0.52)";
+  ctx.beginPath();
+  if (typeof ctx.roundRect === "function") ctx.roundRect(left, top, boxWidth, boxHeight, radius);
+  else ctx.rect(left, top, boxWidth, boxHeight);
+  ctx.fill();
+  // Mantiene nel videoclip il verde usato per evidenziare la riga attiva sul palco.
+  ctx.fillStyle = "#25cf83";
+  ctx.shadowColor = "#000000";
+  ctx.shadowBlur = 5;
+  visibleLines.forEach((item, index) => {
+    ctx.fillText(item, w / 2, top + paddingY + lineHeight * (index + 0.5), maxTextWidth);
+  });
+  ctx.restore();
+}
+
 function renderCompositedFrame(now) {
   const canvas=$("karaokeCanvas"),bg=$("tropicalStageCanvas"),preview=$("cameraPreview");
   if(!canvas||!preview||!cameraStream)return;
   const ctx=canvas.getContext("2d"),w=canvas.width,h=canvas.height;
   ctx.clearRect(0,0,w,h);
   if(backgroundEnabled){
-    const elapsed=(now-backgroundSceneStart)/1000, next=Math.floor(elapsed/18)%tropicalScenes.length;
-    if(next!==backgroundSceneIndex){backgroundSceneIndex=next;status("backgroundStatus","Szene "+(next+1)+" von 4 – der tropische Hintergrund wechselt automaticamente.");}
+    const recordingActive = !!(recorder && recorder.state === "recording");
+    const elapsed = recordingActive && recordingStartedAt ? (now-recordingStartedAt)/1000 : (now-backgroundSceneStart)/1000;
+    const next = Math.floor(elapsed/(recordingActive ? 3 : 18))%tropicalScenes.length;
+    if(next!==backgroundSceneIndex){backgroundSceneIndex=next;status("backgroundStatus","Scena "+(next+1)+" di "+tropicalScenes.length+" – il tramonto tropicale cambia automaticamente.");}
+    // Lo sfondo viene disegnato direttamente nel canvas acquisito da MediaRecorder.
+    drawTropicalScene(ctx,w,h,now,backgroundSceneIndex);
     if(bg){const bgctx=bg.getContext("2d");drawTropicalScene(bgctx,bg.width,bg.height,now,backgroundSceneIndex);}
     if(segmentationMask&&personCanvas){
       personContext.clearRect(0,0,w,h);
+      personContext.filter="brightness(1.16) contrast(1.04)";
       drawPortraitCover(personContext,preview,w,h,true);
+      personContext.filter="none";
       personContext.globalCompositeOperation="destination-in";
       drawPortraitCover(personContext,segmentationMask,w,h,true);
       personContext.globalCompositeOperation="source-over";
       ctx.drawImage(personCanvas,0,0,w,h);
+    } else {
+      // Fallback immediato: il volto resta visibile anche prima della maschera.
+      ctx.save();
+      ctx.filter="brightness(1.16) contrast(1.04)";
+      drawPortraitCover(ctx,preview,w,h,true);
+      ctx.restore();
     }
   } else {
     if(bg){const bgctx=bg.getContext("2d");bgctx.clearRect(0,0,bg.width,bg.height);bgctx.fillStyle="#07120e";bgctx.fillRect(0,0,bg.width,bg.height);}
+    ctx.save();
+    ctx.filter="brightness(1.16) contrast(1.04)";
     drawPortraitCover(ctx,preview,w,h,true);
+    ctx.restore();
   }
+  // Il testo del palco è un elemento HTML separato: lo ridisegniamo nel canvas
+  // registrato, usando la stessa riga attiva aggiornata da syncLyrics().
+  drawStageLyrics(ctx,w,h);
 }
 function drawKaraokeFrame(now=performance.now()) {
   if(!cameraStream)return;
@@ -611,7 +681,7 @@ async function prepareTropicalBackground() {
   }
   if(!personCanvas){personCanvas=document.createElement("canvas");personCanvas.width=720;personCanvas.height=1280;personContext=personCanvas.getContext("2d");}
   backgroundSceneStart=performance.now();backgroundSceneIndex=0;
-  status("backgroundStatus","Ritaglio persona pronto. Quattro scene tropicali animate si alterneranno ogni 18 secondi.");
+  status("backgroundStatus","Ritaglio persona pronto. Cinque scene tropicali animate si alterneranno ogni 18 secondi in anteprima e ogni 3 secondi durante la registrazione.");
 }
 $("tropicalBackground")?.addEventListener("change",async event=>{
   backgroundEnabled=event.target.checked;
@@ -787,11 +857,17 @@ function pauseMusic() {
 }
 
 function stopRecorder() {
-  if (recorder && recorder.state !== "inactive") recorder.stop();
-  const startButton = $("recordStart");
-  const stopButton = $("recordStop");
-  if (startButton) startButton.disabled = false;
-  if (stopButton) stopButton.disabled = true;
+  if (recorder && recorder.state !== "inactive") {
+    // La sessione non è terminata finché MediaRecorder non emette "stop":
+    // mantieni disabilitato START per evitare due registrazioni sovrapposte.
+    if ($("recordStart")) $("recordStart").disabled = true;
+    if ($("recordStop")) $("recordStop").disabled = true;
+    recorder.stop();
+    return true;
+  }
+  if ($("recordStart")) $("recordStart").disabled = false;
+  if ($("recordStop")) $("recordStop").disabled = true;
+  return false;
 }
 
 async function ensureMicrophone() {
@@ -825,80 +901,88 @@ function makeRecordingStream() {
 }
 
 function startRecording() {
-  if (!window.MediaRecorder) {
-    throw new Error("Videoaufnahme wird von diesem Browser nicht unterstützt.");
-  }
-  if (recorder && recorder.state !== "inactive") {
-    throw new Error("Eine Aufnahme läuft bereits.");
-  }
-  // YouTube resta la sorgente musicale; voce e musica vengono catturate dal microfono iPhone.
-  recordingStream = makeRecordingStream();
-  recordingChunks = [];
+  if (!window.MediaRecorder) throw new Error("Videoaufnahme wird von diesem Browser nicht unterstützt.");
+  if (recorder && recorder.state !== "inactive") throw new Error("Eine Aufnahme läuft bereits.");
 
-  const supportedTypes = [
-    "video/mp4",
-    "video/webm;codecs=vp9,opus",
-    "video/webm;codecs=vp8,opus",
-    "video/webm"
-  ];
-  const mimeType = supportedTypes.find(type =>
-    typeof MediaRecorder.isTypeSupported === "function" && MediaRecorder.isTypeSupported(type));
-  const options = mimeType
-    ? { mimeType, videoBitsPerSecond: 1400000, audioBitsPerSecond: 128000 }
-    : { videoBitsPerSecond: 1400000, audioBitsPerSecond: 128000 };
+  // Ogni avvio crea una sessione isolata con chunk, stream e nome propri.
+  const sessionId = (globalThis.crypto && typeof crypto.randomUUID === "function")
+    ? crypto.randomUUID()
+    : (Date.now().toString(36) + "-" + (++recordingSequence).toString(36) + "-" + Math.random().toString(36).slice(2));
+  const sessionChunks = [];
+  const sessionFileBase = "green-karaoke-" + new Date().toISOString().replace(/[:.]/g,"-") + "-" + sessionId;
+  recordingChunks = sessionChunks;
+  recordingFileName = sessionFileBase;
+  recordingExportFile = null;
+  recordingStartedAt = performance.now();
+  if (recordingUrl) URL.revokeObjectURL(recordingUrl);
+  recordingUrl = null;
+  const oldDownload = $("recordDownload");
+  if (oldDownload) { oldDownload.removeAttribute("href"); oldDownload.hidden = true; }
+  if ($("recordExport")) $("recordExport").hidden = true;
+  if ($("stageRecordExport")) $("stageRecordExport").hidden = true;
 
-  recorder = new MediaRecorder(recordingStream, options);
+  const sessionStream = makeRecordingStream();
+  recordingStream = sessionStream;
+  const supportedTypes = ["video/mp4","video/webm;codecs=vp9,opus","video/webm;codecs=vp8,opus","video/webm"];
+  const mimeType = supportedTypes.find(type => typeof MediaRecorder.isTypeSupported === "function" && MediaRecorder.isTypeSupported(type));
+  const options = mimeType ? {mimeType,videoBitsPerSecond:1400000,audioBitsPerSecond:128000} : {videoBitsPerSecond:1400000,audioBitsPerSecond:128000};
+  const sessionRecorder = new MediaRecorder(sessionStream,options);
+  recorder = sessionRecorder;
 
-  recorder.ondataavailable = event => {
-    if (event.data && event.data.size > 0) recordingChunks.push(event.data);
+  sessionRecorder.ondataavailable = event => {
+    if (event.data && event.data.size > 0) sessionChunks.push(event.data);
   };
-
-  recorder.onerror = event => {
-    status("recordStatus", "Aufnahmefehler: " + (event.error?.message || "Unbekannt"));
-  };
-
-  recorder.onstop = () => {
-    const type = recorder.mimeType || recordingChunks[0]?.type || "video/mp4";
-    const blob = new Blob(recordingChunks, { type });
-
-    if (!blob.size) {
-      status("recordStatus", "Die Aufnahme ist leer. Bitte erneut versuchen.");
-      return;
+  sessionRecorder.onerror = event => status("recordStatus","Errore registrazione: "+(event.error?.message||"sconosciuto"));
+  sessionRecorder.onstop = () => {
+    try {
+      const type = sessionRecorder.mimeType || sessionChunks[0]?.type || "video/mp4";
+      const blob = new Blob(sessionChunks,{type});
+      if (!blob.size) {
+        status("recordStatus","La registrazione è vuota. Ripeti il video.");
+        return;
+      }
+      if (recordingUrl) URL.revokeObjectURL(recordingUrl);
+      const sessionUrl = URL.createObjectURL(blob);
+      const extension = type.includes("mp4") ? "mp4" : type.includes("quicktime") ? "mov" : "webm";
+      const sessionFileName = sessionFileBase+"."+extension;
+      let sessionFile = null;
+      try {
+        if (typeof File === "function") sessionFile = new File([blob],sessionFileName,{type,lastModified:Date.now()});
+      } catch (fileError) {
+        status("recordStatus","Video pronto; condivisione file non disponibile, puoi usare il download.");
+      }
+      recordingUrl = sessionUrl;
+      recordingExportFile = sessionFile;
+      const download = $("recordDownload");
+      if (download) {
+        download.href = sessionUrl;
+        download.download = sessionFileName;
+        download.hidden = false;
+      }
+      if ($("recordExport")) $("recordExport").hidden = false;
+      if ($("stageRecordExport")) $("stageRecordExport").hidden = false;
+      status("recordStatus",sessionFile
+        ? "Registrazione pronta: premi SALVA IN FOTO e scegli «Salva video» nel menu iPhone, se disponibile."
+        : "Registrazione pronta: usa il link di download per salvare il video.");
+    } catch (error) {
+      recordingExportFile = null;
+      status("recordStatus","Errore durante la finalizzazione del video: "+(error?.message||"sconosciuto"));
+    } finally {
+      // Chiudi sempre la traccia video della sessione, senza fermare il microfono condiviso.
+      sessionStream.getVideoTracks().forEach(track => track.stop());
+      if (recordingStream === sessionStream) recordingStream = null;
+      if (recorder === sessionRecorder) {
+        if ($("recordStart")) $("recordStart").disabled = false;
+        if ($("recordStop")) $("recordStop").disabled = true;
+      }
     }
-
-    if (recordingUrl) URL.revokeObjectURL(recordingUrl);
-    recordingUrl = URL.createObjectURL(blob);
-
-    const download = $("recordDownload");
-    download.href = recordingUrl;
-    download.download = type.includes("mp4")
-      ? "green-karaoke.mp4"
-      : "green-karaoke.webm";
-    download.hidden = false;
-    const exportButton = $("recordExport");
-    if (exportButton) exportButton.hidden = false;
-    const stageExportButton = $("stageRecordExport");
-    if (stageExportButton) stageExportButton.hidden = false;
-
-    status("recordStatus",
-      "Aufnahme fertig. Tippe auf „In Fotos auf dem iPhone speichern“ und wähle im iOS-Menü „Video sichern“ oder „In Fotos sichern“, falls angeboten.");
-
-    if (recordingStream) {
-      recordingStream.getVideoTracks().forEach(track => track.stop());
-      recordingStream = null;
-    }
-    const startButton = $("recordStart");
-    const stopButton = $("recordStop");
-    if (startButton) startButton.disabled = false;
-    if (stopButton) stopButton.disabled = true;
   };
 
-  // Un solo segmento finale: su Safari iOS i frammenti MP4 temporizzati possono
-  // produrre un file che in Foto risulta lungo soltanto pochi secondi.
-  recorder.start();
+  // Un solo segmento finale: evita frammenti temporizzati problematici su Safari iOS.
+  sessionRecorder.start();
   if ($("recordStart")) $("recordStart").disabled = true;
   if ($("recordStop")) $("recordStop").disabled = false;
-  status("recordStatus", "Aufnahme läuft: Kameravideo und Mikrofon. Audio-Track: " + (recordingStream.getAudioTracks()[0]?.label || "Mikrofon aktiv") + ".");
+  status("recordStatus","Registrazione in corso: video del canvas e audio del microfono iPhone.");
 }
 
 async function focusLyricsForSinging() {
@@ -969,36 +1053,32 @@ click("stageRecordHelp", () => {
   status("recordStatus", "Per YouTube: avvia prima Registrazione schermo dal Centro di Controllo, torna qui e premi START. Quando interrompi la registrazione, iOS la salva automaticamente in Foto. GREEN KARAOKE non può importare la registrazione di sistema.");
 });
 async function exportRecordingToPhotos() {
-  if (!recordingUrl || !recordingChunks.length) {
-    status("recordStatus", "Nessuna registrazione pronta. Prima termina la registrazione del video.");
+  const file = recordingExportFile;
+  const url = recordingUrl;
+  if (!url) {
+    status("recordStatus","Nessuna registrazione nuova pronta. Termina prima la registrazione corrente.");
     return;
   }
-  const type = recorder?.mimeType || recordingChunks[0]?.type || "video/mp4";
-  const extension = type.includes("mp4") ? "mp4" : type.includes("quicktime") ? "mov" : "webm";
-  const blob = new Blob(recordingChunks, { type });
-  const file = new File([blob], "green-karaoke." + extension, { type, lastModified: Date.now() });
+  const fallbackName = (recordingFileName || "green-karaoke") + (url && recordingExportFile?.type?.includes("mp4") ? ".mp4" : ".webm");
   try {
-    if (typeof navigator.share === "function" && typeof navigator.canShare === "function" && navigator.canShare({ files: [file] })) {
-      await navigator.share({ files: [file], title: "GREEN KARAOKE" });
-      status("recordStatus", "Condivisione aperta. Nel menu iPhone scegli «Salva video» per inserirlo in Foto.");
+    if (file && typeof navigator.share === "function" && typeof navigator.canShare === "function" && navigator.canShare({files:[file]})) {
+      await navigator.share({files:[file],title:"GREEN KARAOKE"});
+      status("recordStatus","Condivisione aperta. Nel menu iPhone scegli «Salva video» per inserirlo in Foto.");
       return;
     }
     const link = $("recordDownload");
     if (link) {
-      link.href = recordingUrl;
-      link.download = "green-karaoke." + extension;
+      link.href = url;
+      link.download = file?.name || fallbackName;
       link.hidden = false;
-      status("recordStatus", "Condivisione diretta non disponibile. Apri il file scaricato e usa Condividi > Salva video.");
+      status("recordStatus","Condivisione diretta non disponibile. Apri il file e usa Condividi > Salva video.");
       link.click();
     } else {
-      status("recordStatus", "Esportazione non disponibile in questo browser. Il video resta pronto: riprova con Safari.");
+      status("recordStatus","Esportazione non disponibile in questo browser. Il video resta pronto per un nuovo tentativo.");
     }
   } catch (error) {
-    if (error?.name === "AbortError") {
-      status("recordStatus", "Condivisione annullata. Il video è ancora pronto: premi di nuovo SALVA IN FOTO.");
-    } else {
-      status("recordStatus", "Esportazione non riuscita: " + (error?.message || "errore iOS") + ". Il video resta pronto per un nuovo tentativo.");
-    }
+    if (error?.name === "AbortError") status("recordStatus","Condivisione annullata. Il video resta pronto: puoi riprovare.");
+    else status("recordStatus","Esportazione non riuscita: "+(error?.message||"errore iOS")+". Il video resta pronto.");
   }
 }
 click("stageRecordExport", exportRecordingToPhotos);
@@ -1030,8 +1110,14 @@ click("karaokePause", () => {
   if (recorder && recorder.state === "recording") recorder.pause();
   status("karaokeStatus", "Wiedergabe pausiert.");
 });
-click("stopCamera", () => {
-  stopRecorder();
+click("stopCamera", async () => {
+  const activeRecorder = recorder;
+  if (activeRecorder && activeRecorder.state !== "inactive") {
+    stopRecorder();
+    // Attendi la chiusura del file prima di fermare microfono e fotocamera:
+    // altrimenti l'ultima take può essere troncata quando si arresta la camera.
+    await new Promise(resolve => activeRecorder.addEventListener("stop", resolve, { once: true }));
+  }
   pauseMusic();
 
   if (cameraStream) {

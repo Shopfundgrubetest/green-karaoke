@@ -1,0 +1,57 @@
+name: GREEN KARAOKE static validation
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "app.js"
+      - "index.html"
+      - "sw.js"
+      - ".github/workflows/karaoke-static-check.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Check JavaScript syntax
+        run: node --check app.js
+      - name: Check cache versions
+        run: |
+          grep -q 'app.js?v=104' index.html
+          grep -q 'green-karaoke-104' sw.js
+      - name: Check required recording and sync invariants
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const s = fs.readFileSync('app.js', 'utf8');
+          const checks = {
+            sync: s.includes('function syncLyrics()'),
+            syncInterval: s.includes('window.setInterval(syncLyrics, 200)'),
+            uniqueSession: s.includes('crypto.randomUUID'),
+            sessionChunks: s.includes('const sessionChunks = []'),
+            snapshotExport: s.includes('recordingExportFile = sessionFile'),
+            fiveScenes: (s.match(/sky1:/g) || []).length === 5,
+            sceneRotation: s.includes('recordingActive ? 3 : 18'),
+            keepMicAlive: s.includes('sessionStream.getVideoTracks().forEach(track => track.stop())'),
+            lyricsRecorded: s.includes('function drawStageLyrics(ctx,w,h)') && s.includes('drawStageLyrics(ctx,w,h);'),
+            whitespaceWrap: s.includes('text.split(/\\s+/)'),
+            greenLyricOverlay: s.includes('ctx.fillStyle = "#25cf83"'),
+            roundRectFallback: s.includes('else ctx.rect(left, top, boxWidth, boxHeight)')
+          };
+          console.log(checks);
+          const failed = Object.entries(checks).filter(([, ok]) => !ok);
+          if (failed.length) {
+            console.error('Failed checks:', failed.map(([name]) => name).join(', '));
+            process.exit(1);
+          }
+          NODE
