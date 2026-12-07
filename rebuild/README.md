@@ -12,7 +12,7 @@ This directory is the isolated replacement application. The existing root applic
 7. Stage mode: “Apri modalità palco”, START, PAUSA, exit; portrait tropical stage, moving sea/clouds/sun reflections/palms; automatic scene changes throughout the song; performer foreground; lyrics rendered into the recorded stage.
 8. Front camera and microphone permissions; voice and room audio captured by microphone. Never claim direct capture of protected YouTube audio; Safari cannot expose the YouTube iframe audio track.
 9. Recording: unlimited independent takes without reload. Every take must have its own MediaRecorder instance, stream, chunks array, Blob, object URL and filename. Do not reuse a previous Blob or URL. A take is exportable only after its own recorder's stop event and final dataavailable event have completed.
-10. iPhone export: expose “SALVA IN FOTO” after every completed take. Prefer Web Share API with a File when canShare({files}) is true; instruct user to choose “Salva video”. Keep a per-take download/open fallback and never revoke the active take URL until a later take is successfully finalized or user leaves.
+10. iPhone export: expose “SALVA IN FOTO” after every completed take. Prefer Web Share API with a File when canShare({files}) is true; instruct user to choose “Salva video”. Keep a per-take download/open fallback; retain every completed take and its object URL until the user leaves the page.
 11. “Opzioni avanzate · file locali e testo manuale” must remain available.
 12. Responsive iPhone/iPad/desktop layout; no horizontal scrolling.
 
@@ -22,7 +22,7 @@ Each take gets a monotonically increasing takeId. Event handlers close over thei
 
 ## Acceptance gates
 - Static syntax and DOM-ID/event binding checks.
-- Browser tests for 3 sequential takes with distinct synthetic video frames and audio tracks, checking unique Blob hashes/URLs/filenames and export references.
+- Browser tests for 3 sequential takes with distinct synthetic video frames and audio tracks, checking unique Blob hashes/URLs/filenames, three retained take cards and a dedicated save control per take.
 - iPhone Safari manual test: 10 consecutive takes without reload, each saved as a distinct playable video in Photos.
 - Stage entry/exit, scene changes, lyric overlay, current/upcoming colors.
 - Assert anticipation remains exactly 0.8 seconds.
