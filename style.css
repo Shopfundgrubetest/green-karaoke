@@ -53,3 +53,14 @@ body.stage-fullscreen .stage-actions{display:flex!important;position:fixed;top:e
 .stage-record-export{position:static;transform:none;width:auto;max-width:100%;margin:0}
 .stage-start-music{display:none!important}
 #stageLyrics{bottom:5%}
+
+/* Layout compatto: le funzioni meno usate restano disponibili ma non occupano la schermata */
+.advanced-tools{margin:14px 0 22px;border:1px solid #294438;border-radius:16px;background:#101e17;padding:0 14px}
+.advanced-tools>summary{cursor:pointer;list-style:none;padding:15px 2px;color:#25cf83;font-weight:850}
+.advanced-tools>summary::-webkit-details-marker{display:none}
+.advanced-tools>summary:after{content:"＋";float:right;color:#25cf83}
+.advanced-tools[open]>summary:after{content:"−"}
+.advanced-tools section{margin:8px 0 14px;padding:14px;border-radius:14px}
+.compact-tools{margin-top:12px;padding:12px}
+.compact-tools label{margin-top:4px}
+.compact-tools button{margin-top:8px}
