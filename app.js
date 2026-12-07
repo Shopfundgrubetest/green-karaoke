@@ -807,11 +807,17 @@ function pauseMusic() {
 }
 
 function stopRecorder() {
-  if (recorder && recorder.state !== "inactive") recorder.stop();
-  const startButton = $("recordStart");
-  const stopButton = $("recordStop");
-  if (startButton) startButton.disabled = false;
-  if (stopButton) stopButton.disabled = true;
+  if (recorder && recorder.state !== "inactive") {
+    // La sessione non è terminata finché MediaRecorder non emette "stop":
+    // mantieni disabilitato START per evitare due registrazioni sovrapposte.
+    if ($("recordStart")) $("recordStart").disabled = true;
+    if ($("recordStop")) $("recordStop").disabled = true;
+    recorder.stop();
+    return true;
+  }
+  if ($("recordStart")) $("recordStart").disabled = false;
+  if ($("recordStop")) $("recordStop").disabled = true;
+  return false;
 }
 
 async function ensureMicrophone() {
@@ -1041,8 +1047,14 @@ click("karaokePause", () => {
   if (recorder && recorder.state === "recording") recorder.pause();
   status("karaokeStatus", "Wiedergabe pausiert.");
 });
-click("stopCamera", () => {
-  stopRecorder();
+click("stopCamera", async () => {
+  const activeRecorder = recorder;
+  if (activeRecorder && activeRecorder.state !== "inactive") {
+    stopRecorder();
+    // Attendi la chiusura del file prima di fermare microfono e fotocamera:
+    // altrimenti l'ultima take può essere troncata quando si arresta la camera.
+    await new Promise(resolve => activeRecorder.addEventListener("stop", resolve, { once: true }));
+  }
   pauseMusic();
 
   if (cameraStream) {
