@@ -30,9 +30,6 @@ jobs:
         uses: actions/upload-pages-artifact@v3
         with:
           path: rebuild
-          name: green-karaoke-rebuild-pages
       - name: Deploy preview
         id: deployment
         uses: actions/deploy-pages@v4
-        with:
-          artifact_name: green-karaoke-rebuild-pages
