@@ -28,7 +28,6 @@ let cameraStream = null;
 let micStream = null;
 let recorder = null;
 let recordingStream = null;
-let recordingCanvasTrack = null;
 let recordingChunks = [];
 let recordingUrl = null;
 let lyrics = [];
@@ -45,14 +44,10 @@ let autoSyncedTrackKey = "";
 let isStarting = false;
 let selfieSegmenter = null;
 let segmentationMask = null;
-let segmentationMaskCanvas = null;
-let segmentationMaskContext = null;
 let segmentationBusy = false;
 let lastSegmentationAt = 0;
 let personCanvas = null;
 let personContext = null;
-let maskCanvas = null;
-let maskContext = null;
 let backgroundSceneStart = 0;
 let backgroundSceneIndex = 0;
 let backgroundEnabled = true;
@@ -421,7 +416,7 @@ function syncLyrics() {
       row.classList.toggle("active", i === index);
     });
 
-    // Non forzare lo scroll della pagina mentre la musica è in riproduzione.
+    // Non spostare la pagina mentre il testo segue la canzone.
   }
 
   // Mantiene sincronizzato anche il testo sovrapposto alla modalità palco.
@@ -568,24 +563,24 @@ function drawPortraitCover(ctx,source,w,h,mirror=true) {
   ctx.restore();
 }
 function renderCompositedFrame(now) {
-  const canvas=$("karaokeCanvas"),preview=$("cameraPreview");
+  const canvas=$("karaokeCanvas"),bg=$("tropicalStageCanvas"),preview=$("cameraPreview");
   if(!canvas||!preview||!cameraStream)return;
   const ctx=canvas.getContext("2d"),w=canvas.width,h=canvas.height;
+  ctx.clearRect(0,0,w,h);
   if(backgroundEnabled){
     const elapsed=(now-backgroundSceneStart)/1000, next=Math.floor(elapsed/18)%tropicalScenes.length;
-    if(next!==backgroundSceneIndex){backgroundSceneIndex=next;status("backgroundStatus","Szene "+(next+1)+" von 4 – der tropische Hintergrund wechselt automatisch.");}
-    drawTropicalScene(ctx,w,h,now,backgroundSceneIndex);
-    if(segmentationMaskCanvas&&personCanvas){
+    if(next!==backgroundSceneIndex){backgroundSceneIndex=next;status("backgroundStatus","Szene "+(next+1)+" von 4 – der tropische Hintergrund wechselt automaticamente.");}
+    if(bg){const bgctx=bg.getContext("2d");drawTropicalScene(bgctx,bg.width,bg.height,now,backgroundSceneIndex);}
+    if(segmentationMask&&personCanvas){
       personContext.clearRect(0,0,w,h);
       drawPortraitCover(personContext,preview,w,h,true);
       personContext.globalCompositeOperation="destination-in";
-      personContext.drawImage(segmentationMaskCanvas,0,0,w,h);
+      drawPortraitCover(personContext,segmentationMask,w,h,true);
       personContext.globalCompositeOperation="source-over";
       ctx.drawImage(personCanvas,0,0,w,h);
-    } else {
-      drawPortraitCover(ctx,preview,w,h,true);
     }
   } else {
+    if(bg){const bgctx=bg.getContext("2d");bgctx.clearRect(0,0,bg.width,bg.height);bgctx.fillStyle="#07120e";bgctx.fillRect(0,0,bg.width,bg.height);}
     drawPortraitCover(ctx,preview,w,h,true);
   }
 }
@@ -609,30 +604,12 @@ async function prepareTropicalBackground() {
     // Il modello generalista segue meglio una persona in primo piano in formato verticale.
     selfieSegmenter.setOptions({modelSelection:0});
     selfieSegmenter.onResults(results=>{
-      segmentationMask=results.segmentationMask;
-      if(!segmentationMaskCanvas||!segmentationMaskContext||!segmentationMask)return;
-      const w=segmentationMaskCanvas.width,h=segmentationMaskCanvas.height;
-      segmentationMaskContext.clearRect(0,0,w,h);
-      drawPortraitCover(segmentationMaskContext,segmentationMask,w,h,true);
-      // La maschera MediaPipe è in scala di grigi: convertiamo la luminosità in
-      // trasparenza (non l'alpha originale), con soglia morbida per non tagliare viso/capelli.
-      const frame=segmentationMaskContext.getImageData(0,0,w,h);
-      const pixels=frame.data;
-      for(let i=0;i<pixels.length;i+=4){
-        const confidence=(pixels[i]+pixels[i+1]+pixels[i+2])/(3*255);
-        let alpha=Math.max(0,Math.min(1,(confidence-0.12)/0.48));
-        alpha=alpha*alpha*(3-2*alpha);
-        pixels[i]=255;pixels[i+1]=255;pixels[i+2]=255;pixels[i+3]=Math.round(alpha*255);
-      }
-      segmentationMaskContext.putImageData(frame,0,0);
+      // Usa direttamente la maschera alpha nativa di MediaPipe.
+      // Evita la conversione RGB->alpha che produceva trasparenze e bande sul soggetto.
+      segmentationMask=results.segmentationMask||null;
     });
   }
   if(!personCanvas){personCanvas=document.createElement("canvas");personCanvas.width=720;personCanvas.height=1280;personContext=personCanvas.getContext("2d");}
-  if(!segmentationMaskCanvas){
-    segmentationMaskCanvas=document.createElement("canvas");
-    segmentationMaskCanvas.width=720;segmentationMaskCanvas.height=1280;
-    segmentationMaskContext=segmentationMaskCanvas.getContext("2d",{willReadFrequently:true});
-  }
   backgroundSceneStart=performance.now();backgroundSceneIndex=0;
   status("backgroundStatus","Ritaglio persona pronto. Quattro scene tropicali animate si alterneranno ogni 18 secondi.");
 }
@@ -841,14 +818,9 @@ function makeRecordingStream() {
   const audioTracks = micStream?.getAudioTracks().filter(track => track.readyState === "live" && track.enabled) || [];
   if (!audioTracks.length) throw new Error("Mikrofonspur fehlt. Bitte Aufnahme erneut starten und Mikrofon erlauben.");
 
-  // Cattura continua a 30 fps: Safari/iPhone gestisce autonomamente
-  // l'invio dei fotogrammi per tutta la durata della canzone.
-  // Evitiamo captureStream(0), che dipende da requestFrame manuale e può
-  // produrre clip di pochi secondi se il ciclo grafico viene sospeso.
   const canvasStream = canvas.captureStream(30);
   const videoTracks = canvasStream.getVideoTracks();
   if (!videoTracks.length) throw new Error("Kameravideo fehlt.");
-  recordingCanvasTrack = null;
   return new MediaStream([...videoTracks, ...audioTracks]);
 }
 
@@ -859,8 +831,7 @@ function startRecording() {
   if (recorder && recorder.state !== "inactive") {
     throw new Error("Eine Aufnahme läuft bereits.");
   }
-  // YouTube resta la sorgente musicale. Il canvas registra il palco e il
-  // microfono cattura voce e musica riprodotta dall'altoparlante dell'iPhone.
+  // YouTube resta la sorgente musicale; voce e musica vengono catturate dal microfono iPhone.
   recordingStream = makeRecordingStream();
   recordingChunks = [];
 
@@ -916,14 +887,15 @@ function startRecording() {
       recordingStream.getVideoTracks().forEach(track => track.stop());
       recordingStream = null;
     }
-    recordingCanvasTrack = null;
     const startButton = $("recordStart");
     const stopButton = $("recordStop");
     if (startButton) startButton.disabled = false;
     if (stopButton) stopButton.disabled = true;
   };
 
-  recorder.start(1000);
+  // Un solo segmento finale: su Safari iOS i frammenti MP4 temporizzati possono
+  // produrre un file che in Foto risulta lungo soltanto pochi secondi.
+  recorder.start();
   if ($("recordStart")) $("recordStart").disabled = true;
   if ($("recordStop")) $("recordStop").disabled = false;
   status("recordStatus", "Aufnahme läuft: Kameravideo und Mikrofon. Audio-Track: " + (recordingStream.getAudioTracks()[0]?.label || "Mikrofon aktiv") + ".");
@@ -954,9 +926,6 @@ function startKaraokeRecording() {
       throw new Error("Bitte zuerst Frontkamera starten und den Mikrofonzugriff erlauben.");
     }
     if (ytReady) focusLyricsForSinging();
-
-    // Registra il palco (persona, sfondo tropicale e testo) e il microfono.
-    // Con YouTube, la musica viene acquisita acusticamente dall'altoparlante.
     startRecording();
     if (!startMusic()) {
       stopRecorder();
@@ -966,7 +935,7 @@ function startKaraokeRecording() {
       return;
     }
     status("karaokeStatus", ytReady
-      ? "Registrazione videoclip avviata: immagine, sfondo tropicale, testo sincronizzato, musica dall'altoparlante e voce."
+      ? "Registrazione videoclip avviata: palco e microfono attivi. Mantieni udibile l'altoparlante iPhone."
       : "Karaoke und Videoaufnahme laufen zusammen.");
   } catch (error) {
     stopRecorder();
@@ -986,7 +955,7 @@ click("recordStart", () => {
     startRecording();
     if (!startMusic()) status("karaokeStatus", "Aufnahme läuft. Musik noch nicht gestartet.");
     else status("recordStatus", ytReady
-      ? "Videoclip in registrazione: lascia il volume dell'iPhone udibile dal microfono per includere la musica."
+      ? "Videoclip in registrazione: voce e musica vengono captate dal microfono iPhone."
       : "Registrazione video e audio avviata.");
   } catch (error) {
     status("recordStatus", "Aufnahme nicht möglich: " + error.message);
@@ -997,7 +966,7 @@ click("stagePauseMusic", () => {
   status("karaokeStatus", "Musica in pausa. Il testo riprende seguendo il tempo quando premi START.");
 });
 click("stageRecordHelp", () => {
-  status("recordStatus", "Premi REGISTRA o START per registrare il palco, lo sfondo tropicale, il testo sincronizzato e il microfono. Con YouTube, usa l'altoparlante dell'iPhone e tieni il volume udibile dal microfono; evita cuffie o Bluetooth se vuoi registrare anche la musica.");
+  status("recordStatus", "Per YouTube: avvia prima Registrazione schermo dal Centro di Controllo, torna qui e premi START. Quando interrompi la registrazione, iOS la salva automaticamente in Foto. GREEN KARAOKE non può importare la registrazione di sistema.");
 });
 async function exportRecordingToPhotos() {
   if (!recordingUrl || !recordingChunks.length) {
