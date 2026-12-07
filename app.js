@@ -584,27 +584,30 @@ function renderCompositedFrame(now) {
         maskContext=maskCanvas.getContext("2d",{willReadFrequently:true});
       }
       maskContext.clearRect(0,0,w,h);
-      // La maschera MediaPipe è già riferita all'intero fotogramma:
-      // va adattata all'intero canvas, non ritagliata come una fotografia.
-      // Il crop centrale precedente spostava la sagoma rispetto al volto.
-      maskContext.drawImage(segmentationMask,0,0,w,h);
+      // Ripristino del metodo usato nella versione storica del progetto:
+      // stessa trasformazione/crop per immagine e maschera, poi alpha morbido.
+      // La maschera ha la stessa geometria della sorgente camera (16:9);
+      // non va stirata sul canvas verticale.
+      drawPortraitCover(maskContext,segmentationMask,w,h,true);
       try {
-        const pixels = maskContext.getImageData(0,0,w,h);
-        const data = pixels.data;
+        const frame=maskContext.getImageData(0,0,w,h);
+        const pixels=frame.data;
         let alphaTotal=0;
-        for(let i=0;i<data.length;i+=4){
-          const luminance = Math.max(data[i],data[i+1],data[i+2]);
-          const alpha = Math.max(0,Math.min(255,Math.round((luminance-24)*1.18)));
-          data[i]=255;data[i+1]=255;data[i+2]=255;data[i+3]=alpha;
-          alphaTotal+=alpha;
+        for(let i=0;i<pixels.length;i+=4){
+          const confidence=(pixels[i]+pixels[i+1]+pixels[i+2])/(3*255);
+          let alpha=Math.max(0,Math.min(1,(confidence-0.12)/0.48));
+          alpha=alpha*alpha*(3-2*alpha);
+          const a=Math.round(alpha*255);
+          pixels[i]=255;pixels[i+1]=255;pixels[i+2]=255;pixels[i+3]=a;
+          alphaTotal+=a;
         }
-        maskContext.putImageData(pixels,0,0);
-        // Se la maschera non riconosce una persona, mostra la fotocamera
-        // intera invece di produrre un soggetto scuro o invisibile.
+        maskContext.putImageData(frame,0,0);
         const averageAlpha=alphaTotal/(w*h);
         if(averageAlpha<18){
+          // Nessun soggetto affidabile: mostra la camera intera anziché
+          // una sagoma scura/invisibile.
           drawPortraitCover(ctx,preview,w,h,true);
-          status("backgroundStatus","Rilevamento persona non stabile: fotocamera mantenuta visibile.");
+          status("backgroundStatus","Rilevamento persona non stabile: volto mostrato dalla fotocamera.");
         } else {
           personContext.clearRect(0,0,w,h);
           drawPortraitCover(personContext,preview,w,h,true);
