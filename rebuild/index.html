@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#102019"><title>GREEN KARAOKE · Clean Rebuild</title>
-<link rel="stylesheet" href="./style.css">
+<link rel="manifest" href="./manifest.webmanifest"><link rel="stylesheet" href="./style.css">
 </head>
 <body>
 <header><strong>◆ GREEN KARAOKE</strong><span>NUOVA BASE · REBUILD 1</span></header>
@@ -36,5 +36,5 @@
 <section><h2>Testo manuale / LRC</h2><label for="lyricsFile">Textdatei (.TXT o .LRC)</label><input id="lyricsFile" type="file" accept=".txt,.lrc,text/plain"><textarea id="lyricsText" rows="8" placeholder="Incolla qui il testo o carica un LRC con timestamp"></textarea><button id="loadLyrics">Text anzeigen</button><div id="lyricsDisplay" class="lyrics"></div><p class="small">La frase successiva appare 0,8 secondi prima in bianco; la frase corrente diventa verde al suo tempo.</p></section>
 </details>
 </main><footer>GREEN KARAOKE · nuova base isolata</footer>
-<script src="./app.js"></script>
+<script src="./app.js"></script><script>if("serviceWorker" in navigator && location.protocol==="https:"){navigator.serviceWorker.register("./sw.js").catch(()=>{});}</script>
 </body></html>
