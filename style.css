@@ -64,3 +64,10 @@ body.stage-fullscreen .stage-actions{display:flex!important;position:fixed;top:e
 .compact-tools{margin-top:12px;padding:12px}
 .compact-tools label{margin-top:4px}
 .compact-tools button{margin-top:8px}
+
+/* 0.6.15: anteprima della prossima frase, senza anticipare il cue verde */
+.lyrics>div.upcoming{display:block;color:#fff;font-weight:750}
+.lyrics>div.active{display:block;color:#25cf83;font-weight:900}
+#stageLyrics{white-space:pre-line;display:flex;flex-direction:column;gap:.12em}
+#stageLyrics .stage-active{display:block;color:#25cf83}
+#stageLyrics .stage-upcoming{display:block;color:#fff}
