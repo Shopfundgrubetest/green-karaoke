@@ -34,8 +34,8 @@ jobs:
         run: node --check app.js
       - name: Check cache versions
         run: |
-          grep -q 'app.js?v=108' index.html
-          grep -q 'green-karaoke-108' sw.js
+          grep -q 'app.js?v=109' index.html
+          grep -q 'green-karaoke-109' sw.js
       - name: Check required recording and sync invariants
         run: |
           node --input-type=module <<'NODE'
