@@ -21,7 +21,7 @@
 <section id="stageSection">
 <h2>2 · Palco, avvio e salvataggio del video</h2>
 <div class="stage" id="stage">
-<canvas id="stageCanvas" width="720" height="1280"></canvas>
+<canvas id="stageCanvas" width="480" height="854"></canvas>
 <video id="cameraPreview" autoplay muted playsinline></video>
 <div id="stageLyrics" aria-live="polite"></div>
 <div class="stageButtons"><button id="stageStart">▶ START</button><button id="stagePause" class="secondary">Ⅱ PAUSA</button><button id="stageRecord" class="secondary" disabled>● REGISTRA VIDEO</button><button id="stageStop" class="danger" disabled>■ TERMINA REGISTRAZIONE</button><button id="stageSave" hidden>⬇ SALVA IN FOTO</button></div>
@@ -34,7 +34,7 @@
 </section>
 <details class="advanced"><summary>Opzioni avanzate · file locali e testo manuale</summary>
 <section><h2>File locali</h2><label for="audioFile">Audio (MP3, M4A, WAV)</label><input id="audioFile" type="file" accept="audio/*"><audio id="audioPlayer" controls></audio><label for="videoFile">Video (MP4, MOV)</label><input id="videoFile" type="file" accept="video/*"><video id="localVideo" controls playsinline></video></section>
-<section><h2>Testo manuale / LRC</h2><label for="lyricsFile">Textdatei (.TXT o .LRC)</label><input id="lyricsFile" type="file" accept=".txt,.lrc,text/plain"><textarea id="lyricsText" rows="8" placeholder="Incolla qui il testo o carica un LRC con timestamp"></textarea><button id="loadLyrics">Text anzeigen</button><div id="lyricsDisplay" class="lyrics"></div><p class="small">La frase successiva appare 0,8 secondi prima in bianco; la frase corrente diventa verde al suo tempo.</p></section>
+<section><h2>Testo manuale / LRC</h2><label for="lyricsFile">Textdatei (.TXT o .LRC)</label><input id="lyricsFile" type="file" accept=".txt,.lrc,text/plain"><textarea id="lyricsText" rows="8" placeholder="Incolla qui il testo o carica un LRC con timestamp"></textarea><button id="loadLyrics">Text anzeigen</button><div id="lyricsDisplay" class="lyrics"></div><label for="lyricsSync">Regolazione sincronizzazione testo</label><input id="lyricsSync" type="range" min="-8" max="8" step="0.1" value="0"><p class="small">Correzione fine del ritardo del testo: <strong id="lyricsSyncValue">0.0 s</strong>. La frase successiva resta anticipata di 0,8 secondi.</p></section>
 </details>
 </main><footer>GREEN KARAOKE · nuova base isolata</footer>
 <script src="./app.js"></script><script>if("serviceWorker" in navigator && location.protocol==="https:"){navigator.serviceWorker.register("./sw.js").catch(()=>{});}</script>
