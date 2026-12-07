@@ -11,7 +11,7 @@ class FakeRecorder {
  constructor(stream,opts={}){this.stream=stream;this.mimeType=opts.mimeType||"video/webm";this.state="inactive";this.id=FakeRecorder.instances.length+1;FakeRecorder.instances.push(this)}
  start(){this.state="recording"}
  requestData(){}
- stop(){if(this.state==="inactive")return;this.state="inactive";const payload=Buffer.from("synthetic-take-"+this.id+"-"+this.stream.getTracks().map(t=>t.id).join("|"));this.ondataavailable?.({data:new Blob([payload],{type:this.mimeType})});queueMicrotask(()=>this.onstop?.())}
+ stop(){if(this.state==="inactive")return;this.state="inactive";const payload=Buffer.from(("synthetic-take-"+this.id+"-"+this.stream.getTracks().map(t=>t.id).join("|")+";").repeat(120));this.ondataavailable?.({data:new Blob([payload],{type:this.mimeType})});queueMicrotask(()=>this.onstop?.())}
 }
 class Element {
  constructor(id){this.id=id;this.value="";this.textContent="";this.hidden=false;this.disabled=false;this.children=[];this.dataset={};this.handlers={};this.src="";this.paused=true;this.currentTime=0;this.style={};this.classList={add(){},remove(){}}}
