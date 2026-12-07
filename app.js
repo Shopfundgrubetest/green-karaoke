@@ -163,6 +163,12 @@ window.onYouTubeIframeAPIReady = () => {
   if (videoId) createYouTubePlayer(videoId);
 };
 
+click("openTikTokSearch", () => {
+  const query = value("songSearch") || songQuery() || value("lyricsSearch");
+  const url = "https://www.tiktok.com/search?q=" + encodeURIComponent(query || "karaoke");
+  window.open(url, "_blank", "noopener");
+});
+
 click("recognizeLink", () => {
   const raw = value("musicLink");
   if (!raw) {
@@ -570,6 +576,10 @@ function renderCompositedFrame(now) {
       drawPortraitCover(personContext,segmentationMask,w,h,true);
       personContext.globalCompositeOperation="source-over";
       ctx.drawImage(personCanvas,0,0,w,h);
+    } else {
+      // Fallback immediato: mostra sempre il volto anche prima che
+      // MediaPipe produca la prima maschera (evita il video nero).
+      drawPortraitCover(ctx,preview,w,h,true);
     }
   } else {
     if(bg){const bgctx=bg.getContext("2d");bgctx.clearRect(0,0,bg.width,bg.height);bgctx.fillStyle="#07120e";bgctx.fillRect(0,0,bg.width,bg.height);}
