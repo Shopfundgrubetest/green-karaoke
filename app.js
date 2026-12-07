@@ -888,6 +888,7 @@ function startRecording() {
   const sessionId = (globalThis.crypto && typeof crypto.randomUUID === "function")
     ? crypto.randomUUID()
     : (Date.now().toString(36) + "-" + (++recordingSequence).toString(36) + "-" + Math.random().toString(36).slice(2));
+  recordingSessionId = sessionId;
   const sessionChunks = [];
   const sessionFileBase = "green-karaoke-" + new Date().toISOString().replace(/[:.]/g,"-") + "-" + sessionId;
   recordingChunks = sessionChunks;
@@ -915,6 +916,8 @@ function startRecording() {
   sessionRecorder.onerror = event => status("recordStatus","Errore registrazione: "+(event.error?.message||"sconosciuto"));
   sessionRecorder.onstop = () => {
     try {
+      // Una sessione superata non può mai sostituire l'export della take più recente.
+      if (recordingSessionId !== sessionId) return;
       const type = sessionRecorder.mimeType || sessionChunks[0]?.type || "video/mp4";
       const blob = new Blob(sessionChunks,{type});
       if (!blob.size) {
@@ -1033,8 +1036,13 @@ click("stageRecordHelp", () => {
   status("recordStatus", "Per YouTube: avvia prima Registrazione schermo dal Centro di Controllo, torna qui e premi START. Quando interrompi la registrazione, iOS la salva automaticamente in Foto. GREEN KARAOKE non può importare la registrazione di sistema.");
 });
 async function exportRecordingToPhotos() {
+  const sessionId = recordingSessionId;
   const file = recordingExportFile;
   const url = recordingUrl;
+  if (!sessionId || !url || (file && !file.name.includes(sessionId))) {
+    status("recordStatus","Nessuna registrazione corrente valida da esportare. Termina prima una nuova registrazione.");
+    return;
+  }
   if (!url) {
     status("recordStatus","Nessuna registrazione nuova pronta. Termina prima la registrazione corrente.");
     return;
