@@ -567,6 +567,51 @@ function drawPortraitCover(ctx,source,w,h,mirror=true) {
   ctx.drawImage(source,sx,sy,cw,ch,0,0,w,h);
   ctx.restore();
 }
+function drawStageLyrics(ctx,w,h) {
+  const text = $("stageLyrics")?.textContent?.trim() || "";
+  if (!text) return;
+  const boxWidth = w * 0.90;
+  const left = w * 0.05;
+  const fontSize = Math.round(w * 0.042);
+  const lineHeight = Math.round(fontSize * 1.22);
+  const paddingX = Math.round(w * 0.025);
+  const paddingY = Math.round(h * 0.012);
+  ctx.save();
+  ctx.font = "850 " + fontSize + "px system-ui, -apple-system, sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  const words = text.split(/\\s+/);
+  const lines = [];
+  let line = "";
+  const maxTextWidth = boxWidth - paddingX * 2;
+  for (const word of words) {
+    const candidate = line ? line + " " + word : word;
+    if (line && ctx.measureText(candidate).width > maxTextWidth) {
+      lines.push(line);
+      line = word;
+    } else {
+      line = candidate;
+    }
+  }
+  if (line) lines.push(line);
+  const maxLines = 3;
+  const visibleLines = lines.slice(0, maxLines);
+  const boxHeight = visibleLines.length * lineHeight + paddingY * 2;
+  const top = h * 0.95 - boxHeight;
+  const radius = Math.round(w * 0.018);
+  ctx.fillStyle = "rgba(0,0,0,0.52)";
+  ctx.beginPath();
+  ctx.roundRect(left, top, boxWidth, boxHeight, radius);
+  ctx.fill();
+  ctx.fillStyle = "#ffffff";
+  ctx.shadowColor = "#000000";
+  ctx.shadowBlur = 5;
+  visibleLines.forEach((item, index) => {
+    ctx.fillText(item, w / 2, top + paddingY + lineHeight * (index + 0.5), maxTextWidth);
+  });
+  ctx.restore();
+}
+
 function renderCompositedFrame(now) {
   const canvas=$("karaokeCanvas"),bg=$("tropicalStageCanvas"),preview=$("cameraPreview");
   if(!canvas||!preview||!cameraStream)return;
@@ -603,6 +648,9 @@ function renderCompositedFrame(now) {
     drawPortraitCover(ctx,preview,w,h,true);
     ctx.restore();
   }
+  // Il testo del palco è un elemento HTML separato: lo ridisegniamo nel canvas
+  // registrato, usando la stessa riga attiva aggiornata da syncLyrics().
+  drawStageLyrics(ctx,w,h);
 }
 function drawKaraokeFrame(now=performance.now()) {
   if(!cameraStream)return;
