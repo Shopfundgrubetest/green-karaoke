@@ -31,6 +31,7 @@ Each take gets a monotonically increasing takeId. Event handlers close over thei
 ## Backup and isolation
 The complete existing repository snapshot is preserved on branch `backup/full-app-before-rebuild-2026-12-07`. Work on branch `rebuild/green-karaoke-clean-v1`. Do not delete or overwrite the old root app during development.
 
-
 ## Current engineering note
 A dedicated GitHub Actions workflow validates JavaScript syntax, required controls, DOM references, mobile overflow guard, and the fixed 0.8-second lyric lead. These checks are automated smoke checks only; they do not replace browser or iPhone Safari acceptance tests.
+
+A separate GitHub Pages preview workflow targets only this `rebuild/` directory and is intended for device testing; it must not replace the repository root or production application.
