@@ -27,8 +27,8 @@ jobs:
         run: node --check app.js
       - name: Check cache versions
         run: |
-          grep -q 'app.js?v=104' index.html
-          grep -q 'green-karaoke-104' sw.js
+          grep -q 'app.js?v=105' index.html
+          grep -q 'green-karaoke-105' sw.js
       - name: Check required recording and sync invariants
         run: |
           node --input-type=module <<'NODE'
@@ -37,6 +37,10 @@ jobs:
           const checks = {
             sync: s.includes('function syncLyrics()'),
             syncInterval: s.includes('window.setInterval(syncLyrics, 200)'),
+            lyricAnticipation: s.includes('const anticipation = 0.8'),
+            nextLinePreview: s.includes('row.classList.toggle("upcoming", i === nextIndex && nextUpcoming)'),
+            stageUpcomingWhite: s.includes('className = "stage-upcoming"'),
+            stageActiveGreen: s.includes('className = "stage-active"'),
             uniqueSession: s.includes('crypto.randomUUID'),
             sessionChunks: s.includes('const sessionChunks = []'),
             snapshotExport: s.includes('recordingExportFile = sessionFile'),
@@ -45,7 +49,7 @@ jobs:
             keepMicAlive: s.includes('sessionStream.getVideoTracks().forEach(track => track.stop())'),
             lyricsRecorded: s.includes('function drawStageLyrics(ctx,w,h)') && s.includes('drawStageLyrics(ctx,w,h);'),
             whitespaceWrap: s.includes('text.split(/\\s+/)'),
-            greenLyricOverlay: s.includes('ctx.fillStyle = "#25cf83"'),
+            greenLyricOverlay: s.includes('item.active?"#25cf83":"#ffffff"'),
             roundRectFallback: s.includes('else ctx.rect(left, top, boxWidth, boxHeight)')
           };
           console.log(checks);
