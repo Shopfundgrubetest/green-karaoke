@@ -570,15 +570,34 @@ function renderCompositedFrame(now) {
     if(next!==backgroundSceneIndex){backgroundSceneIndex=next;status("backgroundStatus","Szene "+(next+1)+" von 4 – der tropische Hintergrund wechselt automaticamente.");}
     if(bg){const bgctx=bg.getContext("2d");drawTropicalScene(bgctx,bg.width,bg.height,now,backgroundSceneIndex);}
     if(segmentationMask&&personCanvas){
-      personContext.clearRect(0,0,w,h);
-      drawPortraitCover(personContext,preview,w,h,true);
-      personContext.globalCompositeOperation="destination-in";
-      drawPortraitCover(personContext,segmentationMask,w,h,true);
-      personContext.globalCompositeOperation="source-over";
-      ctx.drawImage(personCanvas,0,0,w,h);
+      // MediaPipe fornisce una maschera in scala di grigi (RGB), ma Safari
+      // non sempre la espone con alpha trasparente. Convertiamo il canale
+      // di luminosità in alpha prima di applicare destination-in.
+      const maskCanvas = personCanvas;
+      const maskCtx = personContext;
+      maskCtx.clearRect(0,0,w,h);
+      drawPortraitCover(maskCtx,segmentationMask,w,h,true);
+      try {
+        const pixels = maskCtx.getImageData(0,0,w,h);
+        const data = pixels.data;
+        for(let i=0;i<data.length;i+=4){
+          const luminance = Math.max(data[i],data[i+1],data[i+2]);
+          data[i]=255;data[i+1]=255;data[i+2]=255;data[i+3]=luminance;
+        }
+        maskCtx.putImageData(pixels,0,0);
+        maskCtx.globalCompositeOperation="destination-in";
+        drawPortraitCover(maskCtx,preview,w,h,true);
+        maskCtx.globalCompositeOperation="source-over";
+        ctx.drawImage(maskCanvas,0,0,w,h);
+      } catch(maskError) {
+        // Se Safari impedisce la lettura della maschera, non oscurare mai
+        // il soggetto: ripiega sul video frontale visibile.
+        maskCtx.globalCompositeOperation="source-over";
+        ctx.drawImage(preview,0,0,w,h);
+        status("backgroundStatus","Ritaglio automatico non disponibile su questo iPhone: volto mantenuto visibile.");
+      }
     } else {
-      // Fallback immediato: mostra sempre il volto anche prima che
-      // MediaPipe produca la prima maschera (evita il video nero).
+      // Prima della prima maschera, mostra il volto in primo piano.
       drawPortraitCover(ctx,preview,w,h,true);
     }
   } else {
