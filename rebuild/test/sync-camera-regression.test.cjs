@@ -23,10 +23,10 @@ test("synced lyric search prefers timestamped results and ranks track matches", 
 
 test("camera preview frame freshness is checked before drawing into the recorded canvas", () => {
   assert.match(app, /lastCameraFrameAt=performance\.now\(\)/);
-  assert.match(app, /performance\.now\(\)-lastCameraFrameAt<1800/);
+  assert.match(app, /performance\.now\(\)-lastCameraFrameAt<2500/);
   assert.match(app, /Fotocamera ferma: registrazione interrotta/);
-  assert.match(app, /requestFrame\?\.\(\)/);
-  assert.match(app, /canvas\.captureStream\(30\)/);
+  assert.match(app, /requestVideoFrameCallback/);\n  assert.match(app, /cameraWatchdog=setInterval/);
+  assert.match(app, /canvas\.captureStream\(20\)/);
 });
 
 test("microphone noise reduction is enabled without echo cancellation that could suppress YouTube music", () => {
@@ -34,4 +34,13 @@ test("microphone noise reduction is enabled without echo cancellation that could
   assert.match(html, /id="searchLyrics"/);
   assert.match(html, /id="lyricsText"/);
   assert.match(html, /id="stageRecord"/);
+});
+
+test("iPhone capture is reduced-load and lyrics have a manual timing calibration without changing the 0.8s preview lead", () => {
+  assert.match(app, /canvas\\.captureStream\\(20\\)/);
+  assert.match(app, /videoBitsPerSecond:1100000/);
+  assert.match(app, /function lyricClock\\(\\)\\{return Math\\.max\\(0,currentMusicTime\\(\\)-lyricsSyncOffset\\)\\}/);
+  assert.match(app, /time-t<=\\.8/);
+  assert.match(html, /id="lyricsSync"/);
+  assert.match(html, /id="lyricsSyncValue"/);
 });
