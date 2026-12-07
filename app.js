@@ -1156,16 +1156,22 @@ click("stageStartMusic",()=>{
   status("karaokeStatus","Videoclip in riproduzione. La tua voce e la scena tropicale sono visibili sul palco.");
 });
 click("enterStageMode",()=>{
-  if(!ytReady){status("karaokeStatus","Prima riconosci e carica il videoclip YouTube.");return;}
+  const audio=$("audioPlayer");
+  const video=$("videoPlayer");
+  const musicReady=!!((audio&&!audio.hidden&&audio.src)||(video&&!video.hidden&&video.src)||(ytReady&&yt));
+  if(!musicReady){status("karaokeStatus","Prima carica un brano audio, video o un videoclip YouTube e attendi che sia pronto.");return;}
   if(!cameraStream){status("cameraStatus","Prima avvia la fotocamera e il microfono.");return;}
+  const stageSection=$("karaokeStage")?.closest("section");
+  if(stageSection)stageSection.classList.add("stage-active-section");
   document.body.classList.add("stage-fullscreen");
   $("exitStageMode").hidden=false;
   $("enterStageMode").hidden=true;
   $("stageStartMusic").hidden=false;
-  status("karaokeStatus","Modalità palco attiva. Avvia il videoclip e la registrazione schermo iPhone.");
+  status("karaokeStatus","Modalità palco attiva. Premi START per avviare il brano.");
 });
 click("exitStageMode",()=>{
   document.body.classList.remove("stage-fullscreen");
+  $("karaokeStage")?.closest("section")?.classList.remove("stage-active-section");
   $("exitStageMode").hidden=true;
   $("enterStageMode").hidden=false;
   $("stageStartMusic").hidden=true;
