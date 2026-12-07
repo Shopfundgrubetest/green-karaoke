@@ -41,6 +41,7 @@ let plainLines = [];
 let mediaUrl = null;
 let animationFrame = null;
 let cameraVideoFrameCallbackId = null;
+let lastCanvasFrameAt = 0;
 let activeLyricIndex = -1;
 let lineTimes = [];
 let learningSync = false;
@@ -56,7 +57,7 @@ let personCanvas = null;
 let personContext = null;
 let backgroundSceneStart = 0;
 let backgroundSceneIndex = 0;
-let backgroundEnabled = true;
+let backgroundEnabled = false;
 
 const songQuery = () => value("songSearch");
 const language = () => value("songLanguage");
@@ -660,40 +661,34 @@ function renderCompositedFrame(now) {
 function drawKaraokeFrame(now=performance.now()) {
   if(!cameraStream)return;
   const preview=$("cameraPreview");
-  try {
-    renderCompositedFrame(now);
-  } catch(error) {
-    // Un singolo frame non valido (per esempio una maschera MediaPipe scaduta)
-    // non deve interrompere per sempre il video registrato.
+  // Non dipendere da requestVideoFrameCallback: Safari può sospenderlo quando
+  // il video sorgente è volutamente invisibile/off-screen. Il loop RAF mantiene
+  // il canvas di registrazione aggiornato anche senza anteprima visibile.
+  if(now-lastCanvasFrameAt >= 1000/30){
+    lastCanvasFrameAt=now;
     try {
-      const canvas=$("karaokeCanvas"),ctx=canvas?.getContext("2d");
-      if(ctx&&preview&&cameraStream){
-        ctx.clearRect(0,0,canvas.width,canvas.height);
-        if(backgroundEnabled) drawTropicalScene(ctx,canvas.width,canvas.height,now,backgroundSceneIndex);
-        drawPortraitCover(ctx,preview,canvas.width,canvas.height,true);
-        drawStageLyrics(ctx,canvas.width,canvas.height);
+      renderCompositedFrame(now);
+    } catch(error) {
+      // Un fotogramma non valido non deve interrompere il loop di acquisizione.
+      try {
+        const canvas=$("karaokeCanvas"),ctx=canvas?.getContext("2d");
+        if(ctx&&preview&&cameraStream){
+          ctx.clearRect(0,0,canvas.width,canvas.height);
+          drawPortraitCover(ctx,preview,canvas.width,canvas.height,true);
+          drawStageLyrics(ctx,canvas.width,canvas.height);
+        }
+      } catch(fallbackError) {
+        console.warn("GREEN KARAOKE frame fallback:",fallbackError);
       }
-    } catch(fallbackError) {
-      console.warn("GREEN KARAOKE frame fallback:",fallbackError);
-    }
-    if(!drawKaraokeFrame.lastFrameWarning){
-      status("backgroundStatus","Ripristino automatico del fotogramma video attivo.");
-      drawKaraokeFrame.lastFrameWarning=true;
+      if(!drawKaraokeFrame.lastFrameWarning){
+        status("cameraStatus","Ripristino automatico del fotogramma video attivo.");
+        drawKaraokeFrame.lastFrameWarning=true;
+      }
     }
   }
-  if(backgroundEnabled&&selfieSegmenter&&!segmentationBusy&&now-lastSegmentationAt>90){
-    segmentationBusy=true;lastSegmentationAt=now;
-    selfieSegmenter.send({image:preview}).catch(error=>{
-      status("backgroundStatus","Ritaglio automatico non disponibile: "+error.message);
-    }).finally(()=>{segmentationBusy=false;});
-  }
-  // Su Safari iPhone sincronizza il disegno ai fotogrammi reali della camera.
-  // Il fallback RAF mantiene la compatibilità con browser meno recenti.
-  if(preview&&typeof preview.requestVideoFrameCallback==="function"){
-    cameraVideoFrameCallbackId=preview.requestVideoFrameCallback((timestamp)=>drawKaraokeFrame(timestamp));
-  } else {
-    animationFrame=requestAnimationFrame(drawKaraokeFrame);
-  }
+  // Cadenza indipendente dalla visibilità del video sorgente; il canvas viene
+  // aggiornato a 30 fps e captureStream(30) riceve fotogrammi continui.
+  animationFrame=requestAnimationFrame(drawKaraokeFrame);
 }
 drawKaraokeFrame.lastFrameWarning=false;
 async function prepareTropicalBackground() {
