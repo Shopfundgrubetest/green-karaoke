@@ -386,10 +386,12 @@ function syncLyrics() {
   const total = lyrics.length || plainLines.length;
   if (!total) return;
 
-  // Le righe future non vengono mostrate: il testo compare solo quando
-  // l'orologio del player raggiunge la relativa marcatura LRC.
-  // Nessun ritardo globale aggiunto: il timestamp LRC è già il tempo di avvio.
-  const time = currentMusicTime();
+  // Ripristina il comportamento della revisione precedente, confermata funzionante:
+  // il testo segue il player con il ritardo globale di un secondo.
+  // I timestamp LRC originali restano invariati.
+  const playbackTime = currentMusicTime();
+  const LYRICS_SYNC_DELAY_SECONDS = 1.0;
+  const time = Math.max(0, playbackTime - LYRICS_SYNC_DELAY_SECONDS);
   let index = -1;
 
   if (lyrics.length) {
@@ -1030,7 +1032,8 @@ async function exportRecordingToPhotos() {
     const link = $("recordDownload");
     if (link) {
       link.href = recordingUrl;
-      link.download = (recordingFileName || ("green-karaoke-" + Date.now())) + "." + extension;
+      const extension = file.type.includes("mp4") ? "mp4" : file.type.includes("quicktime") ? "mov" : "webm";
+      link.download = file.name || ((recordingFileName || ("green-karaoke-" + Date.now())) + "." + extension);
       link.hidden = false;
       status("recordStatus", "Condivisione diretta non disponibile. Apri il file scaricato e usa Condividi > Salva video.");
       link.click();
