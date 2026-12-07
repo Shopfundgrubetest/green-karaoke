@@ -570,34 +570,36 @@ function drawPortraitCover(ctx,source,w,h,mirror=true) {
   ctx.restore();
 }
 function drawStageLyrics(ctx,w,h) {
-  const text = $("stageLyrics")?.textContent?.trim() || "";
-  if (!text) return;
+  const text = $("stageLyrics")?.textContent || "";
+  if (!text.trim()) return;
   const boxWidth = w * 0.90;
   const left = w * 0.05;
   const fontSize = Math.round(w * 0.042);
   const lineHeight = Math.round(fontSize * 1.22);
   const paddingX = Math.round(w * 0.025);
   const paddingY = Math.round(h * 0.012);
+  const maxTextWidth = boxWidth - paddingX * 2;
   ctx.save();
   ctx.font = "850 " + fontSize + "px system-ui, -apple-system, sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  const words = text.split(/\s+/);
-  const lines = [];
-  let line = "";
-  const maxTextWidth = boxWidth - paddingX * 2;
-  for (const word of words) {
-    const candidate = line ? line + " " + word : word;
-    if (line && ctx.measureText(candidate).width > maxTextWidth) {
-      lines.push(line);
-      line = word;
-    } else {
-      line = candidate;
+
+  const wrapped = [];
+  text.split(/\n/).slice(0, 2).forEach((phrase, phraseIndex) => {
+    let line = "";
+    const phraseLines = [];
+    for (const word of phrase.trim().split(/\s+/).filter(Boolean)) {
+      const candidate = line ? line + " " + word : word;
+      if (line && ctx.measureText(candidate).width > maxTextWidth) {
+        phraseLines.push(line);
+        line = word;
+      } else line = candidate;
     }
-  }
-  if (line) lines.push(line);
-  const maxLines = 3;
-  const visibleLines = lines.slice(0, maxLines);
+    if (line) phraseLines.push(line);
+    phraseLines.forEach(item => wrapped.push({text:item,active:phraseIndex===0}));
+  });
+
+  const visibleLines = wrapped.slice(0, 4);
   const boxHeight = visibleLines.length * lineHeight + paddingY * 2;
   const top = h * 0.95 - boxHeight;
   const radius = Math.round(w * 0.018);
@@ -606,16 +608,14 @@ function drawStageLyrics(ctx,w,h) {
   if (typeof ctx.roundRect === "function") ctx.roundRect(left, top, boxWidth, boxHeight, radius);
   else ctx.rect(left, top, boxWidth, boxHeight);
   ctx.fill();
-  // Mantiene nel videoclip il verde usato per evidenziare la riga attiva sul palco.
-  ctx.fillStyle = "#25cf83";
   ctx.shadowColor = "#000000";
   ctx.shadowBlur = 5;
-  visibleLines.forEach((item, index) => {
-    ctx.fillText(item, w / 2, top + paddingY + lineHeight * (index + 0.5), maxTextWidth);
+  visibleLines.forEach((item,index) => {
+    ctx.fillStyle = item.active ? "#25cf83" : "#ffffff";
+    ctx.fillText(item.text,w/2,top+paddingY+lineHeight*(index+0.5),maxTextWidth);
   });
   ctx.restore();
 }
-
 function renderCompositedFrame(now) {
   const canvas=$("karaokeCanvas"),bg=$("tropicalStageCanvas"),preview=$("cameraPreview");
   if(!canvas||!preview||!cameraStream)return;
