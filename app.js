@@ -934,16 +934,23 @@ function startRecording() {
   };
   sessionRecorder.onerror = event => status("recordStatus","Errore registrazione: "+(event.error?.message||"sconosciuto"));
   sessionRecorder.onstop = () => {
-    const type = sessionRecorder.mimeType || sessionChunks[0]?.type || "video/mp4";
-    const blob = new Blob(sessionChunks,{type});
-    if (!blob.size) {
-      status("recordStatus","La registrazione è vuota. Ripeti il video.");
-    } else {
+    try {
+      const type = sessionRecorder.mimeType || sessionChunks[0]?.type || "video/mp4";
+      const blob = new Blob(sessionChunks,{type});
+      if (!blob.size) {
+        status("recordStatus","La registrazione è vuota. Ripeti il video.");
+        return;
+      }
       if (recordingUrl) URL.revokeObjectURL(recordingUrl);
       const sessionUrl = URL.createObjectURL(blob);
       const extension = type.includes("mp4") ? "mp4" : type.includes("quicktime") ? "mov" : "webm";
       const sessionFileName = sessionFileBase+"."+extension;
-      const sessionFile = new File([blob],sessionFileName,{type,lastModified:Date.now()});
+      let sessionFile = null;
+      try {
+        if (typeof File === "function") sessionFile = new File([blob],sessionFileName,{type,lastModified:Date.now()});
+      } catch (fileError) {
+        status("recordStatus","Video pronto; condivisione file non disponibile, puoi usare il download.");
+      }
       recordingUrl = sessionUrl;
       recordingExportFile = sessionFile;
       const download = $("recordDownload");
@@ -954,15 +961,20 @@ function startRecording() {
       }
       if ($("recordExport")) $("recordExport").hidden = false;
       if ($("stageRecordExport")) $("stageRecordExport").hidden = false;
-      status("recordStatus","Registrazione pronta: premi SALVA IN FOTO e scegli «Salva video» nel menu iPhone, se disponibile.");
-    }
-    // Lo stream audio usa la traccia microfono condivisa con la fotocamera:
-    // fermiamo soltanto il video del canvas, altrimenti la seconda take resta senza audio.
-    sessionStream.getVideoTracks().forEach(track => track.stop());
-    if (recordingStream === sessionStream) recordingStream = null;
-    if (recorder === sessionRecorder) {
-      if ($("recordStart")) $("recordStart").disabled = false;
-      if ($("recordStop")) $("recordStop").disabled = true;
+      status("recordStatus",sessionFile
+        ? "Registrazione pronta: premi SALVA IN FOTO e scegli «Salva video» nel menu iPhone, se disponibile."
+        : "Registrazione pronta: usa il link di download per salvare il video.");
+    } catch (error) {
+      recordingExportFile = null;
+      status("recordStatus","Errore durante la finalizzazione del video: "+(error?.message||"sconosciuto"));
+    } finally {
+      // Chiudi sempre la traccia video della sessione, senza fermare il microfono condiviso.
+      sessionStream.getVideoTracks().forEach(track => track.stop());
+      if (recordingStream === sessionStream) recordingStream = null;
+      if (recorder === sessionRecorder) {
+        if ($("recordStart")) $("recordStart").disabled = false;
+        if ($("recordStop")) $("recordStop").disabled = true;
+      }
     }
   };
 
