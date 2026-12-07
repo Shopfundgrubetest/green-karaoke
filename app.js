@@ -889,17 +889,37 @@ function pauseMusic() {
 }
 
 function stopRecorder() {
-  if (recorder && recorder.state !== "inactive") {
-    // La sessione non è terminata finché MediaRecorder non emette "stop":
-    // mantieni disabilitato START per evitare due registrazioni sovrapposte.
-    if ($("recordStart")) $("recordStart").disabled = true;
+  const activeRecorder = recorder;
+  if (!activeRecorder) {
+    if ($("recordStart")) $("recordStart").disabled = false;
     if ($("recordStop")) $("recordStop").disabled = true;
-    recorder.stop();
-    return true;
+    return false;
   }
-  if ($("recordStart")) $("recordStart").disabled = false;
+  if (activeRecorder.state === "inactive") {
+    if ($("recordStart")) $("recordStart").disabled = false;
+    if ($("recordStop")) $("recordStop").disabled = true;
+    return false;
+  }
+  if ($("recordStart")) $("recordStart").disabled = true;
   if ($("recordStop")) $("recordStop").disabled = true;
-  return false;
+  try {
+    // Safari iOS: richiedi esplicitamente l'ultimo blocco prima dello stop.
+    if (activeRecorder.state === "recording" && typeof activeRecorder.requestData === "function") {
+      try { activeRecorder.requestData(); } catch (requestError) {}
+    }
+    activeRecorder.stop();
+    status("recordStatus", "Chiusura del video in corso… attendi che compaia SALVA IN FOTO.");
+    return true;
+  } catch (error) {
+    status("recordStatus", "Safari non ha chiuso la registrazione: " + (error?.message || "errore") + ". Premi di nuovo TERMINA REGISTRAZIONE.");
+    if (activeRecorder.state === "inactive") {
+      if ($("recordStart")) $("recordStart").disabled = false;
+      if ($("recordStop")) $("recordStop").disabled = true;
+    } else {
+      if ($("recordStop")) $("recordStop").disabled = false;
+    }
+    return false;
+  }
 }
 
 async function ensureMicrophone() {
@@ -1010,6 +1030,7 @@ function startRecording() {
       sessionStream.getVideoTracks().forEach(track => track.stop());
       if (recordingStream === sessionStream) recordingStream = null;
       if (recorder === sessionRecorder) {
+        recorder = null;
         if ($("recordStart")) $("recordStart").disabled = false;
         if ($("recordStop")) $("recordStop").disabled = true;
       }
@@ -1017,7 +1038,7 @@ function startRecording() {
   };
 
   // Un solo segmento finale: evita frammenti temporizzati problematici su Safari iOS.
-  sessionRecorder.start();
+  sessionRecorder.start(1000);
   if ($("recordStart")) $("recordStart").disabled = true;
   if ($("recordStop")) $("recordStop").disabled = false;
   status("recordStatus","Registrazione in corso: video del canvas e audio del microfono iPhone.");
