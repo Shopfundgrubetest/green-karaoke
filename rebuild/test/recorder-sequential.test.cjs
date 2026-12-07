@@ -16,7 +16,7 @@ class FakeRecorder {
 class Element {
  constructor(id){this.id=id;this.value="";this.textContent="";this.hidden=false;this.disabled=false;this.children=[];this.dataset={};this.handlers={};this.src="";this.paused=true;this.currentTime=0;this.style={};this.classList={add(){},remove(){}}}
  addEventListener(k,fn){this.handlers[k]=fn}
- append(x){this.children.push(x)}
+ append(...x){this.children.push(...x)}
  replaceChildren(...x){this.children=x}
  getContext(){return context2d}
  captureStream(){return new FakeStream([new FakeTrack("video","canvas-"+Math.random())])}
