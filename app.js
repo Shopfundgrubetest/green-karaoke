@@ -30,10 +30,6 @@ let recorder = null;
 let recordingStream = null;
 let recordingChunks = [];
 let recordingUrl = null;
-let recordingFileName = "";
-let recordingExportFile = null;
-let recordingSequence = 0;
-let recordingStartedAt = 0;
 let lyrics = [];
 let lyricsSourceDuration = 0;
 let plainLines = [];
@@ -523,8 +519,7 @@ const tropicalScenes = [
   { sky1:"#ffb36c",sky2:"#ef6b53",sea:"#176b78",sand:"#b87549",sun:"#fff0b2",cloud:"#ffe0b8" },
   { sky1:"#f8a6a0",sky2:"#b85c78",sea:"#174e68",sand:"#94634f",sun:"#ffe4a2",cloud:"#ffd1c7" },
   { sky1:"#ffcf82",sky2:"#db7657",sea:"#236b70",sand:"#c18a59",sun:"#fff3c4",cloud:"#ffe6bd" },
-  { sky1:"#a98bb8",sky2:"#e97866",sea:"#163e59",sand:"#76505a",sun:"#ffe2a4",cloud:"#eac5d0" },
-  { sky1:"#7fc4c2",sky2:"#e58c73",sea:"#14566a",sand:"#d6a16d",sun:"#fff1c2",cloud:"#e4f2e7" }
+  { sky1:"#a98bb8",sky2:"#e97866",sea:"#163e59",sand:"#76505a",sun:"#ffe2a4",cloud:"#eac5d0" }
 ];
 
 function drawPalm(ctx,x,y,scale,sway) {
@@ -573,36 +568,20 @@ function renderCompositedFrame(now) {
   const ctx=canvas.getContext("2d"),w=canvas.width,h=canvas.height;
   ctx.clearRect(0,0,w,h);
   if(backgroundEnabled){
-    const recordingActive = !!(recorder && recorder.state === "recording");
-    const elapsed = recordingActive && recordingStartedAt ? (now-recordingStartedAt)/1000 : (now-backgroundSceneStart)/1000;
-    const next = Math.floor(elapsed/(recordingActive ? 3 : 18))%tropicalScenes.length;
-    if(next!==backgroundSceneIndex){backgroundSceneIndex=next;status("backgroundStatus","Szene "+(next+1)+" von 5 – der tropische Hintergrund wechselt automaticamente.");}
-    // Disegna lo sfondo direttamente sul canvas registrato, non solo sul canvas di anteprima.
-    drawTropicalScene(ctx,w,h,now,backgroundSceneIndex);
+    const elapsed=(now-backgroundSceneStart)/1000, next=Math.floor(elapsed/18)%tropicalScenes.length;
+    if(next!==backgroundSceneIndex){backgroundSceneIndex=next;status("backgroundStatus","Szene "+(next+1)+" von 4 – der tropische Hintergrund wechselt automaticamente.");}
     if(bg){const bgctx=bg.getContext("2d");drawTropicalScene(bgctx,bg.width,bg.height,now,backgroundSceneIndex);}
     if(segmentationMask&&personCanvas){
       personContext.clearRect(0,0,w,h);
-      // Leggero recupero luminosità sul volto, senza alterare tramonto e mare.
-      personContext.filter="brightness(1.16) contrast(1.04)";
       drawPortraitCover(personContext,preview,w,h,true);
-      personContext.filter="none";
       personContext.globalCompositeOperation="destination-in";
       drawPortraitCover(personContext,segmentationMask,w,h,true);
       personContext.globalCompositeOperation="source-over";
       ctx.drawImage(personCanvas,0,0,w,h);
-    } else {
-      // Se la maschera non è ancora pronta, mostra comunque il volto sopra il tramonto.
-      ctx.save();
-      ctx.filter="brightness(1.16) contrast(1.04)";
-      drawPortraitCover(ctx,preview,w,h,true);
-      ctx.restore();
     }
   } else {
     if(bg){const bgctx=bg.getContext("2d");bgctx.clearRect(0,0,bg.width,bg.height);bgctx.fillStyle="#07120e";bgctx.fillRect(0,0,bg.width,bg.height);}
-    ctx.save();
-    ctx.filter="brightness(1.16) contrast(1.04)";
     drawPortraitCover(ctx,preview,w,h,true);
-    ctx.restore();
   }
 }
 function drawKaraokeFrame(now=performance.now()) {
@@ -632,7 +611,7 @@ async function prepareTropicalBackground() {
   }
   if(!personCanvas){personCanvas=document.createElement("canvas");personCanvas.width=720;personCanvas.height=1280;personContext=personCanvas.getContext("2d");}
   backgroundSceneStart=performance.now();backgroundSceneIndex=0;
-  status("backgroundStatus","Ritaglio persona pronto. Cinque scene tropicali animate si alterneranno ogni 18 secondi.");
+  status("backgroundStatus","Ritaglio persona pronto. Quattro scene tropicali animate si alterneranno ogni 18 secondi.");
 }
 $("tropicalBackground")?.addEventListener("change",async event=>{
   backgroundEnabled=event.target.checked;
@@ -853,25 +832,8 @@ function startRecording() {
     throw new Error("Eine Aufnahme läuft bereits.");
   }
   // YouTube resta la sorgente musicale; voce e musica vengono catturate dal microfono iPhone.
-  // Inizia sempre una sessione nuova: non lasciare esportabile il filmato precedente.
-  const sessionId = (globalThis.crypto && typeof crypto.randomUUID === "function")
-    ? crypto.randomUUID()
-    : (Date.now().toString(36) + "-" + (++recordingSequence).toString(36) + "-" + Math.random().toString(36).slice(2));
-  const sessionChunks = [];
-  recordingChunks = sessionChunks;
-  recordingFileName = "green-karaoke-" + new Date().toISOString().replace(/[:.]/g,"-") + "-" + sessionId;
-  const sessionFileNameBase = recordingFileName;
-  recordingExportFile = null;
-  recordingStartedAt = performance.now();
-  if (recordingUrl) URL.revokeObjectURL(recordingUrl);
-  recordingUrl = null;
-  const oldDownload = $("recordDownload");
-  if (oldDownload) { oldDownload.removeAttribute("href"); oldDownload.hidden = true; }
-  const oldExport = $("recordExport");
-  if (oldExport) oldExport.hidden = true;
-  const oldStageExport = $("stageRecordExport");
-  if (oldStageExport) oldStageExport.hidden = true;
   recordingStream = makeRecordingStream();
+  recordingChunks = [];
 
   const supportedTypes = [
     "video/mp4",
@@ -888,35 +850,30 @@ function startRecording() {
   recorder = new MediaRecorder(recordingStream, options);
 
   recorder.ondataavailable = event => {
-    if (event.data && event.data.size > 0) sessionChunks.push(event.data);
+    if (event.data && event.data.size > 0) recordingChunks.push(event.data);
   };
 
   recorder.onerror = event => {
     status("recordStatus", "Aufnahmefehler: " + (event.error?.message || "Unbekannt"));
   };
 
-  const sessionRecorder = recorder;
-  sessionRecorder.onstop = () => {
-    const type = sessionRecorder.mimeType || sessionChunks[0]?.type || "video/mp4";
-    const blob = new Blob(sessionChunks, { type });
+  recorder.onstop = () => {
+    const type = recorder.mimeType || recordingChunks[0]?.type || "video/mp4";
+    const blob = new Blob(recordingChunks, { type });
 
     if (!blob.size) {
-      status("recordStatus", "La registrazione è vuota. Ripeti il video.");
+      status("recordStatus", "Die Aufnahme ist leer. Bitte erneut versuchen.");
       return;
     }
 
-    // Ogni sessione mantiene i propri dati: un evento tardivo della registrazione
-    // precedente non può contaminare o sostituire il filmato appena creato.
     if (recordingUrl) URL.revokeObjectURL(recordingUrl);
-    const sessionUrl = URL.createObjectURL(blob);
-    recordingUrl = sessionUrl;
-    const extension = type.includes("mp4") ? "mp4" : type.includes("quicktime") ? "mov" : "webm";
-    const sessionFileName = sessionFileNameBase + "." + extension;
-    recordingExportFile = new File([blob], sessionFileName, { type, lastModified: Date.now() });
+    recordingUrl = URL.createObjectURL(blob);
 
     const download = $("recordDownload");
-    download.href = sessionUrl;
-    download.download = sessionFileName;
+    download.href = recordingUrl;
+    download.download = type.includes("mp4")
+      ? "green-karaoke.mp4"
+      : "green-karaoke.webm";
     download.hidden = false;
     const exportButton = $("recordExport");
     if (exportButton) exportButton.hidden = false;
@@ -1016,11 +973,10 @@ async function exportRecordingToPhotos() {
     status("recordStatus", "Nessuna registrazione pronta. Prima termina la registrazione del video.");
     return;
   }
-  const file = recordingExportFile;
-  if (!file || !recordingUrl) {
-    status("recordStatus", "Il nuovo video non è ancora finalizzato. Attendi la fine della registrazione e riprova.");
-    return;
-  }
+  const type = recorder?.mimeType || recordingChunks[0]?.type || "video/mp4";
+  const extension = type.includes("mp4") ? "mp4" : type.includes("quicktime") ? "mov" : "webm";
+  const blob = new Blob(recordingChunks, { type });
+  const file = new File([blob], "green-karaoke." + extension, { type, lastModified: Date.now() });
   try {
     if (typeof navigator.share === "function" && typeof navigator.canShare === "function" && navigator.canShare({ files: [file] })) {
       await navigator.share({ files: [file], title: "GREEN KARAOKE" });
@@ -1030,7 +986,7 @@ async function exportRecordingToPhotos() {
     const link = $("recordDownload");
     if (link) {
       link.href = recordingUrl;
-      link.download = (recordingFileName || ("green-karaoke-" + Date.now())) + "." + extension;
+      link.download = "green-karaoke." + extension;
       link.hidden = false;
       status("recordStatus", "Condivisione diretta non disponibile. Apri il file scaricato e usa Condividi > Salva video.");
       link.click();
@@ -1053,20 +1009,14 @@ click("stageStartMusic",()=>{
   $("stageStartMusic").hidden=true;
   status("karaokeStatus","Videoclip in riproduzione. La tua voce e la scena tropicale sono visibili sul palco.");
 });
-click("enterStageMode",async()=>{
-  if(!cameraStream||!$("karaokeCanvas")){
-    const ready = await startCamera();
-    if(!ready || !cameraStream || !$("karaokeCanvas")) return;
-  }
-  // La modalità palco è indipendente dal player: può essere aperta anche
-  // con una traccia locale o prima che YouTube abbia terminato il caricamento.
+click("enterStageMode",()=>{
+  if(!ytReady){status("karaokeStatus","Prima riconosci e carica il videoclip YouTube.");return;}
+  if(!cameraStream){status("cameraStatus","Prima avvia la fotocamera e il microfono.");return;}
   document.body.classList.add("stage-fullscreen");
   $("exitStageMode").hidden=false;
   $("enterStageMode").hidden=true;
   $("stageStartMusic").hidden=false;
-  status("karaokeStatus",ytReady
-    ? "Modalità palco attiva. Premi START per avviare YouTube e la registrazione schermo iPhone."
-    : "Modalità palco attiva. Seleziona o attendi il caricamento della musica, poi premi START.");
+  status("karaokeStatus","Modalità palco attiva. Avvia il videoclip e la registrazione schermo iPhone.");
 });
 click("exitStageMode",()=>{
   document.body.classList.remove("stage-fullscreen");
