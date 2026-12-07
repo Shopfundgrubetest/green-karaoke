@@ -860,6 +860,7 @@ function startRecording() {
   const sessionChunks = [];
   recordingChunks = sessionChunks;
   recordingFileName = "green-karaoke-" + new Date().toISOString().replace(/[:.]/g,"-") + "-" + sessionId;
+  const sessionFileNameBase = recordingFileName;
   recordingExportFile = null;
   recordingStartedAt = performance.now();
   if (recordingUrl) URL.revokeObjectURL(recordingUrl);
@@ -908,10 +909,9 @@ function startRecording() {
     // precedente non può contaminare o sostituire il filmato appena creato.
     if (recordingUrl) URL.revokeObjectURL(recordingUrl);
     const sessionUrl = URL.createObjectURL(blob);
-    if (sessionId === recordingFileName.split("-").slice(-1)[0]) recordingUrl = sessionUrl;
-    else recordingUrl = sessionUrl;
+    recordingUrl = sessionUrl;
     const extension = type.includes("mp4") ? "mp4" : type.includes("quicktime") ? "mov" : "webm";
-    const sessionFileName = recordingFileName + "." + extension;
+    const sessionFileName = sessionFileNameBase + "." + extension;
     recordingExportFile = new File([blob], sessionFileName, { type, lastModified: Date.now() });
 
     const download = $("recordDownload");
