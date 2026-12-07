@@ -27,7 +27,7 @@ class Element {
  set innerHTML(v){this._html=v}
  get innerHTML(){return this._html||""}
 }
-const context2d={createLinearGradient(){return{addColorStop(){}}},fillRect(){},beginPath(){},arc(){},fill(){},stroke(){},moveTo(){},lineTo(){},ellipse(){},save(){},restore(){},translate(){},scale(){},drawImage(){},strokeRect(){},strokeText(){},fillText(){}};
+const context2d={createLinearGradient(){return{addColorStop(){}}},fillRect(){},beginPath(){},arc(){},fill(){},stroke(){},moveTo(){},lineTo(){},quadraticCurveTo(){},ellipse(){},save(){},restore(){},translate(){},scale(){},drawImage(){},strokeRect(){},strokeText(){},fillText(){}};
 function createHarness(){
  const html=fs.readFileSync("rebuild/index.html","utf8"),ids=[...html.matchAll(/\bid="([^"]+)"/g)].map(m=>m[1]),elements=Object.fromEntries(ids.map(id=>[id,new Element(id)]));
  elements.stageCanvas.width=720;elements.stageCanvas.height=1280;elements.tropical.checked=true;elements.language.value="it";
