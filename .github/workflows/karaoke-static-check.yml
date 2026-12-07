@@ -34,8 +34,8 @@ jobs:
         run: node --check app.js
       - name: Check cache versions
         run: |
-          grep -q 'app.js?v=106' index.html
-          grep -q 'green-karaoke-106' sw.js
+          grep -q 'app.js?v=107' index.html
+          grep -q 'green-karaoke-107' sw.js
       - name: Check required recording and sync invariants
         run: |
           node --input-type=module <<'NODE'
@@ -43,6 +43,8 @@ jobs:
           const s = fs.readFileSync('app.js', 'utf8');
           const checks = {
             sync: s.includes('function syncLyrics()'),
+            liveCameraFrameCallback: s.includes('requestVideoFrameCallback'),
+            frameErrorRecovery: s.includes('Ripristino automatico del fotogramma video attivo.'),
             syncInterval: s.includes('window.setInterval(syncLyrics, 200)'),
             lyricAnticipation: s.includes('const anticipation = 0.8'),
             nextLinePreview: s.includes('row.classList.toggle("upcoming", i === nextIndex && nextIsUpcoming)'),
