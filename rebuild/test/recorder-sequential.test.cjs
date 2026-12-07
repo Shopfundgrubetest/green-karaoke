@@ -27,14 +27,15 @@ class Element {
  set innerHTML(v){this._html=v}
  get innerHTML(){return this._html||""}
 }
+function createFakeIndexedDB(){const stores=new Map();const db={objectStoreNames:{contains:name=>stores.has(name)},createObjectStore(name){stores.set(name,new Map());return{}},transaction(name){const store=stores.get(name);if(!store)throw Error("missing object store");const tx={objectStore(){return{put(value){const req={};setImmediate(()=>{store.set(value.id,value);req.result=value.id;req.onsuccess?.();setImmediate(()=>tx.oncomplete?.())});return req},getAll(){const req={};setImmediate(()=>{req.result=[...store.values()];req.onsuccess?.();setImmediate(()=>tx.oncomplete?.())});return req},delete(id){const req={};setImmediate(()=>{store.delete(id);req.onsuccess?.();setImmediate(()=>tx.oncomplete?.())});return req},clear(){const req={};setImmediate(()=>{store.clear();req.onsuccess?.();setImmediate(()=>tx.oncomplete?.())});return req}}}};return tx}};return{open(name,version){const req={};setImmediate(()=>{let fresh=false;if(!stores.has("takes"))fresh=true;if(fresh){req.result={...db};req.result.objectStoreNames=db.objectStoreNames;req.result.createObjectStore=db.createObjectStore.bind(db);req.result.transaction=db.transaction.bind(db);req.onupgradeneeded?.()}else{req.result={...db};req.result.objectStoreNames=db.objectStoreNames;req.result.createObjectStore=db.createObjectStore.bind(db);req.result.transaction=db.transaction.bind(db)}req.onsuccess?.()});return req}}}
 const context2d={createLinearGradient(){return{addColorStop(){}}},fillRect(){},beginPath(){},arc(){},fill(){},stroke(){},moveTo(){},lineTo(){},quadraticCurveTo(){},ellipse(){},save(){},restore(){},translate(){},scale(){},drawImage(){},strokeRect(){},strokeText(){},fillText(){}};
-function createHarness(){
+function createHarness(indexedDB=createFakeIndexedDB()){
  const html=fs.readFileSync("rebuild/index.html","utf8"),ids=[...html.matchAll(/\bid="([^"]+)"/g)].map(m=>m[1]),elements=Object.fromEntries(ids.map(id=>[id,new Element(id)]));
  elements.stageCanvas.width=720;elements.stageCanvas.height=1280;elements.tropical.checked=true;elements.language.value="it";
  const cameraTracks=[new FakeTrack("video","camera-video"),new FakeTrack("audio","camera-mic")],document={getElementById:id=>elements[id]||null,createElement:tag=>new Element(tag),querySelector:()=>null,head:{append(){}},body:{classList:{add(){},remove(){}}}};
  let urlNo=0;const sharedFiles=[],URLMock={createObjectURL:()=>"blob:take-"+(++urlNo),revokeObjectURL(){}},navigator={mediaDevices:{getUserMedia:async()=>new FakeStream(cameraTracks)},canShare:()=>true,share:async data=>{sharedFiles.push(...data.files)}};
- const sandbox={document,window:null,navigator,MediaRecorder:FakeRecorder,MediaStream:FakeStream,File:FakeFile,Blob,URL:URLMock,location:{href:""},performance:{now:()=>1000},requestAnimationFrame:()=>1,cancelAnimationFrame(){},setInterval,clearInterval,fetch:async()=>({ok:false,status:404,json:async()=>[]}),console,Math,Date,Promise,Buffer,queueMicrotask};
- sandbox.window=sandbox;vm.createContext(sandbox);vm.runInContext(fs.readFileSync("rebuild/app.js","utf8"),sandbox);return{elements,cameraTracks,navigator,sharedFiles};
+ navigator.storage={persist:async()=>true};const sandbox={document,window:null,indexedDB,navigator,MediaRecorder:FakeRecorder,MediaStream:FakeStream,File:FakeFile,Blob,URL:URLMock,location:{href:""},performance:{now:()=>1000},requestAnimationFrame:()=>1,cancelAnimationFrame(){},setInterval,clearInterval,fetch:async()=>({ok:false,status:404,json:async()=>[]}),console,Math,Date,Promise,Buffer,queueMicrotask};
+ sandbox.window=sandbox;vm.createContext(sandbox);vm.runInContext(fs.readFileSync("rebuild/app.js","utf8"),sandbox);return{elements,cameraTracks,navigator,sharedFiles,indexedDB};
 }
 test("three consecutive takes create independent exports and keep camera mic alive",async()=>{
  FakeRecorder.instances=[];const {elements,cameraTracks,sharedFiles}=createHarness();await elements.startCamera.onclick();assert.match(elements.cameraStatus.textContent,/pronti/);for(let i=0;i<20&&elements.stageRecord.disabled;i++)await new Promise(resolve=>setImmediate(resolve));assert.equal(elements.stageRecord.disabled,false,"recording stays locked until existing local takes have been restored");
@@ -56,4 +57,37 @@ test("three consecutive takes create independent exports and keep camera mic ali
  assert.equal(cameraTracks[0].stopped,true,"camera may stop after the take is finalized");
  assert.equal(cameraTracks[1].stopped,true,"microphone may stop only after the take is finalized");
  assert.equal(elements.takeList.children.length,3,"fourth and fifth take must remain archived after camera shutdown");
+});
+
+test("IndexedDB archive survives a fresh app instance and restores each saved video",async()=>{
+ const indexedDB=createFakeIndexedDB();
+ FakeRecorder.instances=[];
+ const first=createHarness(indexedDB);
+ await first.elements.startCamera.onclick();
+ for(let i=0;i<30&&first.elements.stageRecord.disabled;i++)await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(first.elements.stageRecord.disabled,false,"persistent IndexedDB must be ready before recording");
+ for(let i=1;i<=2;i++){
+  first.elements.stageRecord.onclick();
+  first.elements.stageStop.onclick();
+  await new Promise(resolve=>setImmediate(resolve));
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.match(first.elements.recordStatus.textContent,/salvato e verificato/,"take must be confirmed in persistent storage");
+ }
+ assert.equal(first.elements.takeList.children.length,3,"two persisted takes plus toolbar");
+ const second=createHarness(indexedDB);
+ for(let i=0;i<30&&second.elements.stageRecord.disabled;i++)await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(second.elements.stageRecord.disabled,false,"fresh app instance must finish IndexedDB restore");
+ assert.equal(second.elements.takeList.children.length,3,"both previous take cards must be restored after reload");
+ for(let i=1;i<=2;i++){
+  const card=second.elements.takeList.children[i];
+  assert.equal(card.children[0].textContent,"Registrazione "+i);
+  const preview=card.children.find(child=>child.title==="Anteprima video registrazione "+i);
+  assert.ok(preview?.src?.startsWith("blob:"),"restored take must have a playable Blob URL preview");
+  const save=card.children.find(child=>child.textContent==="SALVA IN FOTO");
+  assert.ok(save,"restored take must have its own save action");
+  save.onclick();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(second.sharedFiles.at(-1).name.includes("take-"+String(i).padStart(3,"0")+"-"),true,"restored share action must export the matching take filename");
+  assert.match(await second.sharedFiles.at(-1).text(),new RegExp("synthetic-take-"+i+"-"),"restored share action must export the matching stored Blob bytes");
+ }
 });
