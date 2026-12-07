@@ -69,8 +69,7 @@ test("IndexedDB archive survives a fresh app instance and restores each saved vi
  for(let i=1;i<=2;i++){
   first.elements.stageRecord.onclick();
   first.elements.stageStop.onclick();
-  await new Promise(resolve=>setImmediate(resolve));
-  await new Promise(resolve=>setImmediate(resolve));
+  for(let wait=0;wait<50&&!/salvato e verificato|non verificato|non riuscito/i.test(first.elements.recordStatus.textContent);wait++)await new Promise(resolve=>setImmediate(resolve));
   assert.match(first.elements.recordStatus.textContent,/salvato e verificato/,"take must be confirmed in persistent storage");
  }
  assert.equal(first.elements.takeList.children.length,3,"two persisted takes plus toolbar");
