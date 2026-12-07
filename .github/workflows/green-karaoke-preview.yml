@@ -1,10 +1,5 @@
 name: GREEN KARAOKE iPhone preview
 on:
-  push:
-    branches: [rebuild/green-karaoke-clean-v1]
-    paths:
-      - 'rebuild/**'
-      - '.github/workflows/green-karaoke-preview.yml'
   workflow_dispatch:
 permissions:
   actions: read
