@@ -570,6 +570,8 @@ function renderCompositedFrame(now) {
   if(backgroundEnabled){
     const elapsed=(now-backgroundSceneStart)/1000, next=Math.floor(elapsed/18)%tropicalScenes.length;
     if(next!==backgroundSceneIndex){backgroundSceneIndex=next;status("backgroundStatus","Szene "+(next+1)+" von 4 – der tropische Hintergrund wechselt automaticamente.");}
+    // Disegna lo sfondo direttamente sul canvas registrato, non solo sul canvas di anteprima.
+    drawTropicalScene(ctx,w,h,now,backgroundSceneIndex);
     if(bg){const bgctx=bg.getContext("2d");drawTropicalScene(bgctx,bg.width,bg.height,now,backgroundSceneIndex);}
     if(segmentationMask&&personCanvas){
       personContext.clearRect(0,0,w,h);
@@ -578,6 +580,9 @@ function renderCompositedFrame(now) {
       drawPortraitCover(personContext,segmentationMask,w,h,true);
       personContext.globalCompositeOperation="source-over";
       ctx.drawImage(personCanvas,0,0,w,h);
+    } else {
+      // Se la maschera non è ancora pronta, mostra comunque il volto sopra il tramonto.
+      drawPortraitCover(ctx,preview,w,h,true);
     }
   } else {
     if(bg){const bgctx=bg.getContext("2d");bgctx.clearRect(0,0,bg.width,bg.height);bgctx.fillStyle="#07120e";bgctx.fillRect(0,0,bg.width,bg.height);}
@@ -832,8 +837,17 @@ function startRecording() {
     throw new Error("Eine Aufnahme läuft bereits.");
   }
   // YouTube resta la sorgente musicale; voce e musica vengono catturate dal microfono iPhone.
-  recordingStream = makeRecordingStream();
+  // Inizia sempre una sessione nuova: non lasciare esportabile il filmato precedente.
   recordingChunks = [];
+  if (recordingUrl) URL.revokeObjectURL(recordingUrl);
+  recordingUrl = null;
+  const oldDownload = $("recordDownload");
+  if (oldDownload) { oldDownload.removeAttribute("href"); oldDownload.hidden = true; }
+  const oldExport = $("recordExport");
+  if (oldExport) oldExport.hidden = true;
+  const oldStageExport = $("stageRecordExport");
+  if (oldStageExport) oldStageExport.hidden = true;
+  recordingStream = makeRecordingStream();
 
   const supportedTypes = [
     "video/mp4",
@@ -871,9 +885,10 @@ function startRecording() {
 
     const download = $("recordDownload");
     download.href = recordingUrl;
+    const freshName = "green-karaoke-" + new Date().toISOString().replace(/[:.]/g,"-");
     download.download = type.includes("mp4")
-      ? "green-karaoke.mp4"
-      : "green-karaoke.webm";
+      ? freshName + ".mp4"
+      : freshName + ".webm";
     download.hidden = false;
     const exportButton = $("recordExport");
     if (exportButton) exportButton.hidden = false;
