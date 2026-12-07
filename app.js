@@ -571,7 +571,7 @@ function renderCompositedFrame(now) {
   ctx.clearRect(0,0,w,h);
   if(backgroundEnabled){
     const elapsed=(now-backgroundSceneStart)/1000, next=Math.floor(elapsed/18)%tropicalScenes.length;
-    if(next!==backgroundSceneIndex){backgroundSceneIndex=next;status("backgroundStatus","Szene "+(next+1)+" von 4 – der tropische Hintergrund wechselt automaticamente.");}
+    if(next!==backgroundSceneIndex){backgroundSceneIndex=next;status("backgroundStatus","Szene "+(next+1)+" von 5 – der tropische Hintergrund wechselt automaticamente.");}
     // Disegna lo sfondo direttamente sul canvas registrato, non solo sul canvas di anteprima.
     drawTropicalScene(ctx,w,h,now,backgroundSceneIndex);
     if(bg){const bgctx=bg.getContext("2d");drawTropicalScene(bgctx,bg.width,bg.height,now,backgroundSceneIndex);}
