@@ -601,9 +601,11 @@ function drawStageLyrics(ctx,w,h) {
   const radius = Math.round(w * 0.018);
   ctx.fillStyle = "rgba(0,0,0,0.52)";
   ctx.beginPath();
-  ctx.roundRect(left, top, boxWidth, boxHeight, radius);
+  if (typeof ctx.roundRect === "function") ctx.roundRect(left, top, boxWidth, boxHeight, radius);
+  else ctx.rect(left, top, boxWidth, boxHeight);
   ctx.fill();
-  ctx.fillStyle = "#ffffff";
+  // Mantiene nel videoclip il verde usato per evidenziare la riga attiva sul palco.
+  ctx.fillStyle = "#25cf83";
   ctx.shadowColor = "#000000";
   ctx.shadowBlur = 5;
   visibleLines.forEach((item, index) => {
