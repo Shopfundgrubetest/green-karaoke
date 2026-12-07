@@ -900,7 +900,9 @@ function startRecording() {
       if ($("stageRecordExport")) $("stageRecordExport").hidden = false;
       status("recordStatus","Registrazione pronta: premi SALVA IN FOTO e scegli «Salva video» nel menu iPhone, se disponibile.");
     }
-    sessionStream.getTracks().forEach(track => track.stop());
+    // Lo stream audio usa la traccia microfono condivisa con la fotocamera:
+    // fermiamo soltanto il video del canvas, altrimenti la seconda take resta senza audio.
+    sessionStream.getVideoTracks().forEach(track => track.stop());
     if (recordingStream === sessionStream) recordingStream = null;
     if (recorder === sessionRecorder) {
       if ($("recordStart")) $("recordStart").disabled = false;
