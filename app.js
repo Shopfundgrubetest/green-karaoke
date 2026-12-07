@@ -48,6 +48,8 @@ let segmentationBusy = false;
 let lastSegmentationAt = 0;
 let personCanvas = null;
 let personContext = null;
+let maskCanvas = null;
+let maskContext = null;
 let backgroundSceneStart = 0;
 let backgroundSceneIndex = 0;
 let backgroundEnabled = true;
@@ -573,27 +575,30 @@ function renderCompositedFrame(now) {
       // MediaPipe fornisce una maschera in scala di grigi (RGB), ma Safari
       // non sempre la espone con alpha trasparente. Convertiamo il canale
       // di luminosità in alpha prima di applicare destination-in.
-      const maskCanvas = personCanvas;
-      const maskCtx = personContext;
-      maskCtx.clearRect(0,0,w,h);
-      drawPortraitCover(maskCtx,segmentationMask,w,h,true);
+      if(!maskCanvas){
+        maskCanvas=document.createElement("canvas");
+        maskCanvas.width=w;maskCanvas.height=h;
+        maskContext=maskCanvas.getContext("2d",{willReadFrequently:true});
+      }
+      maskContext.clearRect(0,0,w,h);
+      drawPortraitCover(maskContext,segmentationMask,w,h,true);
       try {
-        const pixels = maskCtx.getImageData(0,0,w,h);
+        const pixels = maskContext.getImageData(0,0,w,h);
         const data = pixels.data;
         for(let i=0;i<data.length;i+=4){
           const luminance = Math.max(data[i],data[i+1],data[i+2]);
           data[i]=255;data[i+1]=255;data[i+2]=255;data[i+3]=luminance;
         }
-        maskCtx.putImageData(pixels,0,0);
-        maskCtx.globalCompositeOperation="destination-in";
-        drawPortraitCover(maskCtx,preview,w,h,true);
-        maskCtx.globalCompositeOperation="source-over";
-        ctx.drawImage(maskCanvas,0,0,w,h);
+        maskContext.putImageData(pixels,0,0);
+        personContext.clearRect(0,0,w,h);
+        drawPortraitCover(personContext,preview,w,h,true);
+        personContext.globalCompositeOperation="destination-in";
+        personContext.drawImage(maskCanvas,0,0,w,h);
+        personContext.globalCompositeOperation="source-over";
+        ctx.drawImage(personCanvas,0,0,w,h);
       } catch(maskError) {
-        // Se Safari impedisce la lettura della maschera, non oscurare mai
-        // il soggetto: ripiega sul video frontale visibile.
-        maskCtx.globalCompositeOperation="source-over";
-        ctx.drawImage(preview,0,0,w,h);
+        personContext.globalCompositeOperation="source-over";
+        drawPortraitCover(ctx,preview,w,h,true);
         status("backgroundStatus","Ritaglio automatico non disponibile su questo iPhone: volto mantenuto visibile.");
       }
     } else {
@@ -631,6 +636,7 @@ async function prepareTropicalBackground() {
     });
   }
   if(!personCanvas){personCanvas=document.createElement("canvas");personCanvas.width=720;personCanvas.height=1280;personContext=personCanvas.getContext("2d");}
+  if(!maskCanvas){maskCanvas=document.createElement("canvas");maskCanvas.width=720;maskCanvas.height=1280;maskContext=maskCanvas.getContext("2d",{willReadFrequently:true});}
   backgroundSceneStart=performance.now();backgroundSceneIndex=0;
   status("backgroundStatus","Ritaglio persona pronto. Quattro scene tropicali animate si alterneranno ogni 18 secondi.");
 }
