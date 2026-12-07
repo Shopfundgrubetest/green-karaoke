@@ -580,7 +580,7 @@ function drawStageLyrics(ctx,w,h) {
   ctx.font = "850 " + fontSize + "px system-ui, -apple-system, sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  const words = text.split(/\\s+/);
+  const words = text.split(/\s+/);
   const lines = [];
   let line = "";
   const maxTextWidth = boxWidth - paddingX * 2;
