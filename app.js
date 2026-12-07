@@ -575,18 +575,27 @@ function renderCompositedFrame(now) {
     if(bg){const bgctx=bg.getContext("2d");drawTropicalScene(bgctx,bg.width,bg.height,now,backgroundSceneIndex);}
     if(segmentationMask&&personCanvas){
       personContext.clearRect(0,0,w,h);
+      // Leggero recupero luminosità sul volto, senza alterare tramonto e mare.
+      personContext.filter="brightness(1.16) contrast(1.04)";
       drawPortraitCover(personContext,preview,w,h,true);
+      personContext.filter="none";
       personContext.globalCompositeOperation="destination-in";
       drawPortraitCover(personContext,segmentationMask,w,h,true);
       personContext.globalCompositeOperation="source-over";
       ctx.drawImage(personCanvas,0,0,w,h);
     } else {
       // Se la maschera non è ancora pronta, mostra comunque il volto sopra il tramonto.
+      ctx.save();
+      ctx.filter="brightness(1.16) contrast(1.04)";
       drawPortraitCover(ctx,preview,w,h,true);
+      ctx.restore();
     }
   } else {
     if(bg){const bgctx=bg.getContext("2d");bgctx.clearRect(0,0,bg.width,bg.height);bgctx.fillStyle="#07120e";bgctx.fillRect(0,0,bg.width,bg.height);}
+    ctx.save();
+    ctx.filter="brightness(1.16) contrast(1.04)";
     drawPortraitCover(ctx,preview,w,h,true);
+    ctx.restore();
   }
 }
 function drawKaraokeFrame(now=performance.now()) {
@@ -1025,13 +1034,19 @@ click("stageStartMusic",()=>{
   status("karaokeStatus","Videoclip in riproduzione. La tua voce e la scena tropicale sono visibili sul palco.");
 });
 click("enterStageMode",()=>{
-  if(!ytReady){status("karaokeStatus","Prima riconosci e carica il videoclip YouTube.");return;}
-  if(!cameraStream){status("cameraStatus","Prima avvia la fotocamera e il microfono.");return;}
+  if(!cameraStream||!$("karaokeCanvas")){
+    status("cameraStatus","Per aprire il palco, avvia prima fotocamera e microfono.");
+    return;
+  }
+  // La modalità palco è indipendente dal player: può essere aperta anche
+  // con una traccia locale o prima che YouTube abbia terminato il caricamento.
   document.body.classList.add("stage-fullscreen");
   $("exitStageMode").hidden=false;
   $("enterStageMode").hidden=true;
   $("stageStartMusic").hidden=false;
-  status("karaokeStatus","Modalità palco attiva. Avvia il videoclip e la registrazione schermo iPhone.");
+  status("karaokeStatus",ytReady
+    ? "Modalità palco attiva. Premi START per avviare YouTube e la registrazione schermo iPhone."
+    : "Modalità palco attiva. Seleziona o attendi il caricamento della musica, poi premi START.");
 });
 click("exitStageMode",()=>{
   document.body.classList.remove("stage-fullscreen");
