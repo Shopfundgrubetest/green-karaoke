@@ -32,6 +32,7 @@ let recordingChunks = [];
 let recordingFileName = "";
 let recordingExportFile = null;
 let recordingSequence = 0;
+let recordingSessionId = null;
 let recordingStartedAt = 0;
 let recordingUrl = null;
 let lyrics = [];
@@ -909,6 +910,7 @@ function startRecording() {
     ? crypto.randomUUID()
     : (Date.now().toString(36) + "-" + (++recordingSequence).toString(36) + "-" + Math.random().toString(36).slice(2));
   const sessionChunks = [];
+  recordingSessionId = sessionId;
   const sessionFileBase = "green-karaoke-" + new Date().toISOString().replace(/[:.]/g,"-") + "-" + sessionId;
   recordingChunks = sessionChunks;
   recordingFileName = sessionFileBase;
@@ -943,6 +945,11 @@ function startRecording() {
       }
       if (recordingUrl) URL.revokeObjectURL(recordingUrl);
       const sessionUrl = URL.createObjectURL(blob);
+      // Una take può diventare esportabile solo se appartiene ancora alla sessione corrente.
+      if (recordingSessionId !== sessionId) {
+        URL.revokeObjectURL(sessionUrl);
+        return;
+      }
       const extension = type.includes("mp4") ? "mp4" : type.includes("quicktime") ? "mov" : "webm";
       const sessionFileName = sessionFileBase+"."+extension;
       let sessionFile = null;
@@ -1053,8 +1060,15 @@ click("stageRecordHelp", () => {
   status("recordStatus", "Per YouTube: avvia prima Registrazione schermo dal Centro di Controllo, torna qui e premi START. Quando interrompi la registrazione, iOS la salva automaticamente in Foto. GREEN KARAOKE non può importare la registrazione di sistema.");
 });
 async function exportRecordingToPhotos() {
+  // Congela i riferimenti della take selezionata: una nuova registrazione non può
+  // cambiare il file mentre il menu Condividi di iOS è aperto.
+  const sessionId = recordingSessionId;
   const file = recordingExportFile;
   const url = recordingUrl;
+  if (!sessionId || !url || (file && !file.name.includes(sessionId))) {
+    status("recordStatus","Nessuna registrazione corrente valida da esportare. Termina prima una nuova registrazione.");
+    return;
+  }
   if (!url) {
     status("recordStatus","Nessuna registrazione nuova pronta. Termina prima la registrazione corrente.");
     return;
