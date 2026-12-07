@@ -385,48 +385,49 @@ click("showLyrics", () => { lyricsSourceDuration = 0; renderLyrics(); updateSync
 function syncLyrics() {
   const total = lyrics.length || plainLines.length;
   if (!total) return;
-
-  // Le righe future non vengono mostrate: il testo compare solo quando
-  // l'orologio del player raggiunge la relativa marcatura LRC.
-  // Nessun ritardo globale aggiunto: il timestamp LRC è già il tempo di avvio.
   const time = currentMusicTime();
-  let index = -1;
-
-  if (lyrics.length) {
-    for (let i = 0; i < lyrics.length; i++) {
-      if (lyrics[i].time <= time) index = i;
-      else break;
-    }
-  } else if (plainLines.length && lineTimes.length === plainLines.length) {
-    for (let i = 0; i < lineTimes.length; i++) {
-      if (lineTimes[i] <= time) index = i;
-      else break;
-    }
-  } else if (plainLines.length) {
-    // Mantiene il comportamento precedente per testo senza marcatori:
-    // evidenziazione progressiva distribuita sulla durata del brano.
+  const anticipation = 0.8;
+  let times = [];
+  if (lyrics.length) times = lyrics.map(line => line.time);
+  else if (plainLines.length && lineTimes.length === plainLines.length) times = [...lineTimes];
+  else if (plainLines.length) {
     const duration = currentMusicDuration();
     const secondsPerLine = duration > 0 ? duration / plainLines.length : 4;
-    index = Math.min(plainLines.length - 1,
-      Math.floor(time / Math.max(secondsPerLine, 1)));
+    times = plainLines.map((_, i) => i * Math.max(secondsPerLine, 1));
   }
-
+  let index = -1;
+  for (let i = 0; i < times.length; i++) {
+    if (times[i] <= time) index = i;
+    else break;
+  }
+  const nextIndex = index + 1;
+  const nextUpcoming = nextIndex < total && times[nextIndex] > time && times[nextIndex] - time <= anticipation;
   const box = $("lyricsDisplay");
   if (!box) return;
-
-  if (index !== activeLyricIndex) {
-    activeLyricIndex = index;
-    box.querySelectorAll("[data-index]").forEach((row, i) => {
-      row.classList.toggle("active", i === index);
-    });
-
-    // Non spostare la pagina mentre il testo segue la canzone.
-  }
-
-  // Mantiene sincronizzato anche il testo sovrapposto alla modalità palco.
-  const activeRow = box.querySelector(".active");
+  if (index !== activeLyricIndex) activeLyricIndex = index;
+  const rows = box.querySelectorAll("[data-index]");
+  rows.forEach((row, i) => {
+    row.classList.toggle("active", i === index);
+    row.classList.toggle("upcoming", i === nextIndex && nextUpcoming);
+  });
+  const activeText = index >= 0 ? rows[index]?.textContent || "" : "";
+  const upcomingText = nextUpcoming ? rows[nextIndex]?.textContent || "" : "";
   const stageLine = $("stageLyrics");
-  if (stageLine) stageLine.textContent = activeRow?.textContent || "";
+  if (stageLine) {
+    stageLine.replaceChildren();
+    if (activeText) {
+      const active = document.createElement("span");
+      active.className = "stage-active";
+      active.textContent = activeText;
+      stageLine.append(active);
+    }
+    if (upcomingText) {
+      const upcoming = document.createElement("span");
+      upcoming.className = "stage-upcoming";
+      upcoming.textContent = upcomingText;
+      stageLine.append(upcoming);
+    }
+  }
 }
 window.setInterval(syncLyrics, 200);
 
@@ -568,52 +569,31 @@ function drawPortraitCover(ctx,source,w,h,mirror=true) {
   ctx.restore();
 }
 function drawStageLyrics(ctx,w,h) {
-  const text = $("stageLyrics")?.textContent?.trim() || "";
-  if (!text) return;
-  const boxWidth = w * 0.90;
-  const left = w * 0.05;
-  const fontSize = Math.round(w * 0.042);
-  const lineHeight = Math.round(fontSize * 1.22);
-  const paddingX = Math.round(w * 0.025);
-  const paddingY = Math.round(h * 0.012);
+  const text = $("stageLyrics")?.textContent || "";
+  if (!text.trim()) return;
+  const phrases = text.split(/\n/).filter(Boolean).slice(0,2);
+  const boxWidth=w*.90,left=w*.05,fontSize=Math.round(w*.042),lineHeight=Math.round(fontSize*1.22);
+  const padX=Math.round(w*.025),padY=Math.round(h*.012),maxWidth=boxWidth-padX*2;
   ctx.save();
-  ctx.font = "850 " + fontSize + "px system-ui, -apple-system, sans-serif";
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  const words = text.split(/\s+/);
-  const lines = [];
-  let line = "";
-  const maxTextWidth = boxWidth - paddingX * 2;
-  for (const word of words) {
-    const candidate = line ? line + " " + word : word;
-    if (line && ctx.measureText(candidate).width > maxTextWidth) {
-      lines.push(line);
-      line = word;
-    } else {
-      line = candidate;
+  ctx.font="850 "+fontSize+"px system-ui, -apple-system, sans-serif";
+  ctx.textAlign="center";ctx.textBaseline="middle";
+  const lines=[];
+  phrases.forEach((phrase,phraseIndex)=>{
+    let line="";
+    for(const word of phrase.trim().split(/\s+/).filter(Boolean)){
+      const candidate=line?line+" "+word:word;
+      if(line&&ctx.measureText(candidate).width>maxWidth){lines.push({text:line,active:phraseIndex===0});line=word;}
+      else line=candidate;
     }
-  }
-  if (line) lines.push(line);
-  const maxLines = 3;
-  const visibleLines = lines.slice(0, maxLines);
-  const boxHeight = visibleLines.length * lineHeight + paddingY * 2;
-  const top = h * 0.95 - boxHeight;
-  const radius = Math.round(w * 0.018);
-  ctx.fillStyle = "rgba(0,0,0,0.52)";
-  ctx.beginPath();
-  if (typeof ctx.roundRect === "function") ctx.roundRect(left, top, boxWidth, boxHeight, radius);
-  else ctx.rect(left, top, boxWidth, boxHeight);
-  ctx.fill();
-  // Mantiene nel videoclip il verde usato per evidenziare la riga attiva sul palco.
-  ctx.fillStyle = "#25cf83";
-  ctx.shadowColor = "#000000";
-  ctx.shadowBlur = 5;
-  visibleLines.forEach((item, index) => {
-    ctx.fillText(item, w / 2, top + paddingY + lineHeight * (index + 0.5), maxTextWidth);
+    if(line)lines.push({text:line,active:phraseIndex===0});
   });
+  const visible=lines.slice(0,4),boxHeight=visible.length*lineHeight+padY*2,top=h*.95-boxHeight,radius=Math.round(w*.018);
+  ctx.fillStyle="rgba(0,0,0,.52)";ctx.beginPath();
+  if(typeof ctx.roundRect==="function")ctx.roundRect(left,top,boxWidth,boxHeight,radius);else ctx.rect(left,top,boxWidth,boxHeight);
+  ctx.fill();ctx.shadowColor="#000";ctx.shadowBlur=5;
+  visible.forEach((item,i)=>{ctx.fillStyle=item.active?"#25cf83":"#ffffff";ctx.fillText(item.text,w/2,top+padY+lineHeight*(i+.5),maxWidth);});
   ctx.restore();
 }
-
 function renderCompositedFrame(now) {
   const canvas=$("karaokeCanvas"),bg=$("tropicalStageCanvas"),preview=$("cameraPreview");
   if(!canvas||!preview||!cameraStream)return;
