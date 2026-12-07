@@ -37,3 +37,5 @@ jobs:
           assert 'overflow-x:hidden' in css or 'overflow-x: clip' in css, 'No horizontal overflow guard'
           print(f'PASS: {len(ids)} DOM ids; {len(refs)} JS references; required controls present')
           PY
+
+# Re-run validation after the sequential recorder regression assertion update.
