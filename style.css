@@ -64,3 +64,8 @@ body.stage-fullscreen .stage-actions{display:flex!important;position:fixed;top:e
 .compact-tools{margin-top:12px;padding:12px}
 .compact-tools label{margin-top:4px}
 .compact-tools button{margin-top:8px}
+
+/* Lettura anticipata: mostra la frase successiva in bianco senza anticipare il verde */
+.lyrics>div.upcoming{display:block;color:#fff;font-weight:750}
+.lyrics>div.active{display:block;color:#25cf83;font-weight:900}
+#stageLyrics{white-space:pre-line;display:block}
