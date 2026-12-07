@@ -54,7 +54,7 @@ jobs:
             sceneRotation: s.includes('recordingActive ? 3 : 18'),
             keepMicAlive: s.includes('sessionStream.getVideoTracks().forEach(track => track.stop())'),
             lyricsRecorded: s.includes('function drawStageLyrics(ctx,w,h)') && s.includes('drawStageLyrics(ctx,w,h);'),
-            whitespaceWrap: s.includes('text.split(/\\s+/)'),
+            whitespaceWrap: s.includes('phrase.trim().split(/\\s+/)'),
             greenLyricOverlay: s.includes('item.active ? "#25cf83" : "#ffffff"'),
             sessionBoundExport: s.includes('recordingSessionId = sessionId') && s.includes('recordingSessionId !== sessionId'),
             roundRectFallback: s.includes('else ctx.rect(left, top, boxWidth, boxHeight)')
