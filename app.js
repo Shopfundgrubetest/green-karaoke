@@ -823,10 +823,8 @@ function startRecording() {
   if (recorder && recorder.state !== "inactive") {
     throw new Error("Eine Aufnahme läuft bereits.");
   }
-  if (ytReady) {
-    throw new Error("Con YouTube usa la modalità palco e la registrazione schermo dell'iPhone: il registratore interno non può includere il lettore YouTube.");
-  }
-
+  // YouTube resta la sorgente musicale. Il canvas registra il palco e il
+  // microfono cattura voce e musica riprodotta dall'altoparlante dell'iPhone.
   recordingStream = makeRecordingStream();
   recordingChunks = [];
 
@@ -918,24 +916,21 @@ function startKaraokeRecording() {
     if (!micStream?.getAudioTracks().some(track => track.readyState === "live" && track.enabled)) {
       throw new Error("Bitte zuerst Frontkamera starten und den Mikrofonzugriff erlauben.");
     }
-    if (ytReady) {
-      focusLyricsForSinging();
-      if (!startMusic()) {
-        status("karaokeStatus", "YouTube non è ancora pronto. Attendi il caricamento del brano e riprova.");
-        return;
-      }
-      status("karaokeStatus", "Musica avviata. Canta seguendo esclusivamente il testo: la riga attiva diventa verde e scorre automaticamente. Per registrare YouTube su iPhone, avvia anche Registrazione schermo dal Centro di Controllo.");
-      return;
-    }
+    if (ytReady) focusLyricsForSinging();
 
+    // Registra il palco (persona, sfondo tropicale e testo) e il microfono.
+    // Con YouTube, la musica viene acquisita acusticamente dall'altoparlante.
     startRecording();
     if (!startMusic()) {
       stopRecorder();
-      status("karaokeStatus",
-        "Bitte zuerst eine Audiodatei auswählen.");
+      status("karaokeStatus", ytReady
+        ? "YouTube non è ancora pronto. Attendi il caricamento del brano e riprova."
+        : "Bitte zuerst eine Audiodatei auswählen.");
       return;
     }
-    status("karaokeStatus", "Karaoke und Videoaufnahme laufen zusammen.");
+    status("karaokeStatus", ytReady
+      ? "Registrazione videoclip avviata: immagine, sfondo tropicale, testo sincronizzato, musica dall'altoparlante e voce."
+      : "Karaoke und Videoaufnahme laufen zusammen.");
   } catch (error) {
     stopRecorder();
     status("recordStatus", "Aufnahme nicht möglich: " + error.message);
@@ -950,13 +945,12 @@ click("recordStart", () => {
     if (!micStream?.getAudioTracks().some(track => track.readyState === "live" && track.enabled)) {
       throw new Error("Bitte zuerst Frontkamera starten und den Mikrofonzugriff erlauben.");
     }
-    if (ytReady) {
-      focusLyricsForSinging();
-      status("recordStatus", "Per YouTube: avvia Registrazione schermo dal Centro di Controllo dell'iPhone. La app resta sul testo verde; il registratore interno non può acquisire direttamente il player YouTube.");
-      return;
-    }
+    if (ytReady) focusLyricsForSinging();
     startRecording();
     if (!startMusic()) status("karaokeStatus", "Aufnahme läuft. Musik noch nicht gestartet.");
+    else status("recordStatus", ytReady
+      ? "Videoclip in registrazione: lascia il volume dell'iPhone udibile dal microfono per includere la musica."
+      : "Registrazione video e audio avviata.");
   } catch (error) {
     status("recordStatus", "Aufnahme nicht möglich: " + error.message);
   }
@@ -966,7 +960,7 @@ click("stagePauseMusic", () => {
   status("karaokeStatus", "Musica in pausa. Il testo riprende seguendo il tempo quando premi START.");
 });
 click("stageRecordHelp", () => {
-  status("recordStatus", "Per YouTube: avvia prima Registrazione schermo dal Centro di Controllo, torna qui e premi START. Quando interrompi la registrazione, iOS la salva automaticamente in Foto. GREEN KARAOKE non può importare la registrazione di sistema.");
+  status("recordStatus", "Premi REGISTRA o START per registrare il palco, lo sfondo tropicale, il testo sincronizzato e il microfono. Con YouTube, usa l'altoparlante dell'iPhone e tieni il volume udibile dal microfono; evita cuffie o Bluetooth se vuoi registrare anche la musica.");
 });
 async function exportRecordingToPhotos() {
   if (!recordingUrl || !recordingChunks.length) {
