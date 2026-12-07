@@ -407,8 +407,8 @@ function syncLyrics() {
       row.classList.toggle("active", i === index);
     });
 
-    const active = box.querySelector(".active");
-    if (active) active.scrollIntoView({ block: "center", behavior: "smooth" });
+    // Non spostare la pagina mentre la canzone scorre: il testo del palco
+    // si aggiorna senza forzare lo scroll dell'intera schermata.
   }
 
   // Mantiene sincronizzato anche il testo sovrapposto alla modalità palco.
