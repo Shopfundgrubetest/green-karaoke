@@ -575,59 +575,26 @@ function renderCompositedFrame(now) {
     if(next!==backgroundSceneIndex){backgroundSceneIndex=next;status("backgroundStatus","Szene "+(next+1)+" von 4 – der tropische Hintergrund wechselt automaticamente.");}
     if(bg){const bgctx=bg.getContext("2d");drawTropicalScene(bgctx,bg.width,bg.height,now,backgroundSceneIndex);}
     if(segmentationMask&&personCanvas){
-      // MediaPipe fornisce una maschera in scala di grigi (RGB), ma Safari
-      // non sempre la espone con alpha trasparente. Convertiamo il canale
-      // di luminosità in alpha prima di applicare destination-in.
-      if(!maskCanvas){
-        maskCanvas=document.createElement("canvas");
-        maskCanvas.width=w;maskCanvas.height=h;
-        maskContext=maskCanvas.getContext("2d",{willReadFrequently:true});
-      }
-      maskContext.clearRect(0,0,w,h);
-      // Ripristino del metodo usato nella versione storica del progetto:
-      // stessa trasformazione/crop per immagine e maschera, poi alpha morbido.
-      // La maschera ha la stessa geometria della sorgente camera (16:9);
-      // non va stirata sul canvas verticale.
-      drawPortraitCover(maskContext,segmentationMask,w,h,true);
-      try {
-        const frame=maskContext.getImageData(0,0,w,h);
-        const pixels=frame.data;
-        let alphaTotal=0;
-        for(let i=0;i<pixels.length;i+=4){
-          const confidence=(pixels[i]+pixels[i+1]+pixels[i+2])/(3*255);
-          let alpha=Math.max(0,Math.min(1,(confidence-0.12)/0.48));
-          alpha=alpha*alpha*(3-2*alpha);
-          const a=Math.round(alpha*255);
-          pixels[i]=255;pixels[i+1]=255;pixels[i+2]=255;pixels[i+3]=a;
-          alphaTotal+=a;
-        }
-        maskContext.putImageData(frame,0,0);
-        const averageAlpha=alphaTotal/(w*h);
-        if(averageAlpha<18){
-          // Nessun soggetto affidabile: mostra la camera intera anziché
-          // una sagoma scura/invisibile.
-          drawPortraitCover(ctx,preview,w,h,true);
-          status("backgroundStatus","Rilevamento persona non stabile: volto mostrato dalla fotocamera.");
-        } else {
-          personContext.clearRect(0,0,w,h);
-          drawPortraitCover(personContext,preview,w,h,true);
-          personContext.globalCompositeOperation="destination-in";
-          personContext.drawImage(maskCanvas,0,0,w,h);
-          personContext.globalCompositeOperation="source-over";
-          ctx.drawImage(personCanvas,0,0,w,h);
-        }
-      } catch(maskError) {
-        personContext.globalCompositeOperation="source-over";
-        drawPortraitCover(ctx,preview,w,h,true);
-        status("backgroundStatus","Ritaglio automatico non disponibile su questo iPhone: volto mantenuto visibile.");
-      }
+      // Torna al compositing semplice delle prime revisioni tropicali:
+      // camera e maschera MediaPipe hanno identiche dimensioni e coordinate.
+      personContext.clearRect(0,0,w,h);
+      personContext.save();
+      personContext.translate(w,0);personContext.scale(-1,1);
+      personContext.drawImage(preview,0,0,w,h);
+      personContext.restore();
+      personContext.globalCompositeOperation="destination-in";
+      personContext.drawImage(segmentationMask,0,0,w,h);
+      personContext.globalCompositeOperation="source-over";
+      ctx.drawImage(personCanvas,0,0,w,h);
     } else {
-      // Prima della prima maschera, mostra il volto in primo piano.
-      drawPortraitCover(ctx,preview,w,h,true);
+      // Mai lasciare il palco vuoto mentre MediaPipe prepara la maschera.
+      ctx.save();ctx.translate(w,0);ctx.scale(-1,1);
+      ctx.drawImage(preview,0,0,w,h);ctx.restore();
     }
   } else {
+    ctx.save();ctx.translate(w,0);ctx.scale(-1,1);
+    ctx.drawImage(preview,0,0,w,h);ctx.restore();
     if(bg){const bgctx=bg.getContext("2d");bgctx.clearRect(0,0,bg.width,bg.height);bgctx.fillStyle="#07120e";bgctx.fillRect(0,0,bg.width,bg.height);}
-    drawPortraitCover(ctx,preview,w,h,true);
   }
 }
 function drawKaraokeFrame(now=performance.now()) {
@@ -643,20 +610,19 @@ async function prepareTropicalBackground() {
   backgroundEnabled=$("tropicalBackground")?.checked!==false;
   if(!backgroundEnabled){status("backgroundStatus","Sfondo originale della fotocamera attivo.");return;}
   if(!window.SelfieSegmentation){
-    await new Promise((resolve,reject)=>{const s=document.createElement("script");s.src="https://cdn.jsdelivr.net/npm/@mediapipe/selfie_segmentation/selfie_segmentation.js";s.onload=resolve;s.onerror=()=>reject(new Error("Libreria di ritaglio non caricata."));document.head.append(s);});
+    await new Promise((resolve,reject)=>{const script=document.createElement("script");script.src="https://cdn.jsdelivr.net/npm/@mediapipe/selfie_segmentation/selfie_segmentation.js";script.onload=resolve;script.onerror=()=>reject(new Error("Libreria di ritaglio non caricata."));document.head.append(script);});
   }
   if(!selfieSegmenter){
     selfieSegmenter=new SelfieSegmentation({locateFile:file=>"https://cdn.jsdelivr.net/npm/@mediapipe/selfie_segmentation/"+file});
-    // Il modello generalista segue meglio una persona in primo piano in formato verticale.
-    selfieSegmenter.setOptions({modelSelection:0});
-    selfieSegmenter.onResults(results=>{
-      // Usa direttamente la maschera alpha nativa di MediaPipe.
-      // Evita la conversione RGB->alpha che produceva trasparenze e bande sul soggetto.
-      segmentationMask=results.segmentationMask||null;
-    });
+    // Ripristina il modello usato nella prima implementazione tropicale.
+    selfieSegmenter.setOptions({modelSelection:1});
+    selfieSegmenter.onResults(results=>{segmentationMask=results.segmentationMask||null;});
   }
-  if(!personCanvas){personCanvas=document.createElement("canvas");personCanvas.width=720;personCanvas.height=1280;personContext=personCanvas.getContext("2d");}
-  if(!maskCanvas){maskCanvas=document.createElement("canvas");maskCanvas.width=720;maskCanvas.height=1280;maskContext=maskCanvas.getContext("2d",{willReadFrequently:true});}
+  if(!personCanvas){
+    personCanvas=document.createElement("canvas");
+    personCanvas.width=720;personCanvas.height=1280;
+    personContext=personCanvas.getContext("2d");
+  }
   backgroundSceneStart=performance.now();backgroundSceneIndex=0;
   status("backgroundStatus","Ritaglio persona pronto. Quattro scene tropicali animate si alterneranno ogni 18 secondi.");
 }
