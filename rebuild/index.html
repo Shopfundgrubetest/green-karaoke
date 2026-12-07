@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#102019"><title>GREEN KARAOKE · Clean Rebuild</title>
+<link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<header><strong>◆ GREEN KARAOKE</strong><span>NUOVA BASE · REBUILD 1</span></header>
+<main>
+<section id="music">
+<h1>1 · Musik finden und Link einfügen</h1>
+<p>Suche nach einem Lied. Italiano è preselezionato; puoi cambiare lingua quando vuoi.</p>
+<label for="songQuery">Songtitel oder Interpret</label><input id="songQuery" placeholder="Titolo della canzone o interprete">
+<label for="language">Bevorzugte Sprache</label><select id="language"><option value="it" selected>Italiano · Priorità</option><option value="de">Deutsch</option><option value="es">Español</option><option value="en">English</option><option value="all">Tutte le lingue</option></select>
+<div class="actions"><button id="searchSong">Lied suchen</button><button id="searchKaraoke">YouTube: Karaoke-Version suchen</button><button id="searchInstrumental" class="secondary">YouTube: Instrumental-Version suchen</button><button id="searchOther" class="secondary">Weitere Musikquellen suchen</button><button id="searchTikTok" class="secondary">TikTok: cerca brano</button></div>
+<label for="musicUrl">Musiklink von YouTube oder TikTok einfügen</label><input id="musicUrl" placeholder="Incolla il link">
+<button id="recognizeLink">Link erkennen</button><p id="musicStatus" class="status">Noch kein Link eingefügt.</p><div id="youtubePlayer" class="player">Player audio pronto dopo il riconoscimento del link.</div>
+<div class="subpanel"><h3>Testo sincronizzato</h3><label for="lyricsQuery">Titolo e interprete</label><input id="lyricsQuery" placeholder="Titolo – interprete"><button id="searchLyrics">Cerca testo sincronizzato</button><p id="lyricsStatus" class="status"></p></div>
+</section>
+<section id="stageSection">
+<h2>2 · Palco, avvio e salvataggio del video</h2>
+<div class="stage" id="stage">
+<canvas id="stageCanvas" width="720" height="1280"></canvas>
+<video id="cameraPreview" autoplay muted playsinline></video>
+<div id="stageLyrics" aria-live="polite"></div>
+<div class="stageButtons"><button id="stageStart">▶ START</button><button id="stagePause" class="secondary">Ⅱ PAUSA</button><button id="stageRecord" class="secondary">● REGISTRA VIDEO</button><button id="stageStop" class="danger" disabled>■ TERMINA REGISTRAZIONE</button><button id="stageSave" hidden>⬇ SALVA IN FOTO</button></div>
+</div>
+<div class="actions"><button id="openStage">Apri modalità palco</button><button id="closeStage" class="secondary" hidden>Esci dalla modalità palco</button><button id="startCamera">Frontkamera und Mikrofon starten</button><button id="stopCamera" class="secondary">Kamera stoppen</button></div>
+<label class="toggle"><input id="tropical" type="checkbox" checked> 🌴 Animierter tropischer Hintergrund</label>
+<p id="cameraStatus" class="status">Kamera noch nicht gestartet.</p><p id="recordStatus" class="status">Noch keine Aufnahme.</p>
+<a id="downloadTake" hidden download>Video scaricabile</a>
+</section>
+<details class="advanced"><summary>Opzioni avanzate · file locali e testo manuale</summary>
+<section><h2>File locali</h2><label for="audioFile">Audio (MP3, M4A, WAV)</label><input id="audioFile" type="file" accept="audio/*"><audio id="audioPlayer" controls></audio><label for="videoFile">Video (MP4, MOV)</label><input id="videoFile" type="file" accept="video/*"><video id="localVideo" controls playsinline></video></section>
+<section><h2>Testo manuale / LRC</h2><label for="lyricsFile">Textdatei (.TXT o .LRC)</label><input id="lyricsFile" type="file" accept=".txt,.lrc,text/plain"><textarea id="lyricsText" rows="8" placeholder="Incolla qui il testo o carica un LRC con timestamp"></textarea><button id="loadLyrics">Text anzeigen</button><div id="lyricsDisplay" class="lyrics"></div><p class="small">La frase successiva appare 0,8 secondi prima in bianco; la frase corrente diventa verde al suo tempo.</p></section>
+</details>
+</main><footer>GREEN KARAOKE · nuova base isolata</footer>
+<script src="./app.js"></script>
+</body></html>
