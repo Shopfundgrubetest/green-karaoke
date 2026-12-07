@@ -34,6 +34,7 @@ let recordingExportFile = null;
 let recordingSequence = 0;
 let recordingSessionId = null;
 let recordingStartedAt = 0;
+let recordingFinalizing = false;
 let recordingUrl = null;
 let lyrics = [];
 let lyricsSourceDuration = 0;
@@ -895,28 +896,25 @@ function stopRecorder() {
     if ($("recordStop")) $("recordStop").disabled = true;
     return false;
   }
-  if (activeRecorder.state === "inactive") {
-    if ($("recordStart")) $("recordStart").disabled = false;
-    if ($("recordStop")) $("recordStop").disabled = true;
-    return false;
-  }
+  if (activeRecorder.state === "inactive" || recordingFinalizing) return false;
   if ($("recordStart")) $("recordStart").disabled = true;
   if ($("recordStop")) $("recordStop").disabled = true;
+  recordingFinalizing = true;
   try {
-    // Safari iOS: richiedi esplicitamente l'ultimo blocco prima dello stop.
-    if (activeRecorder.state === "recording" && typeof activeRecorder.requestData === "function") {
-      try { activeRecorder.requestData(); } catch (requestError) {}
-    }
+    // MediaRecorder.stop() invia autonomamente l'ultimo dataavailable prima di stop.
+    // Non chiamare requestData() subito prima: su Safari iOS può creare una
+    // doppia richiesta di flush e lasciare la finalizzazione senza un blob valido.
     activeRecorder.stop();
-    status("recordStatus", "Chiusura del video in corso… attendi che compaia SALVA IN FOTO.");
+    status("recordStatus", "Chiusura del video in corso… preparo il file da salvare.");
     return true;
   } catch (error) {
-    status("recordStatus", "Safari non ha chiuso la registrazione: " + (error?.message || "errore") + ". Premi di nuovo TERMINA REGISTRAZIONE.");
+    recordingFinalizing = false;
+    status("recordStatus", "Safari non ha chiuso la registrazione: " + (error?.message || "errore") + ". Puoi riprovare.");
     if (activeRecorder.state === "inactive") {
       if ($("recordStart")) $("recordStart").disabled = false;
       if ($("recordStop")) $("recordStop").disabled = true;
-    } else {
-      if ($("recordStop")) $("recordStop").disabled = false;
+    } else if ($("recordStop")) {
+      $("recordStop").disabled = false;
     }
     return false;
   }
@@ -966,6 +964,7 @@ function startRecording() {
   recordingChunks = sessionChunks;
   recordingFileName = sessionFileBase;
   recordingExportFile = null;
+  recordingFinalizing = false;
   recordingStartedAt = performance.now();
   if (recordingUrl) URL.revokeObjectURL(recordingUrl);
   recordingUrl = null;
@@ -1029,6 +1028,7 @@ function startRecording() {
       // Chiudi sempre la traccia video della sessione, senza fermare il microfono condiviso.
       sessionStream.getVideoTracks().forEach(track => track.stop());
       if (recordingStream === sessionStream) recordingStream = null;
+      recordingFinalizing = false;
       if (recorder === sessionRecorder) {
         recorder = null;
         if ($("recordStart")) $("recordStart").disabled = false;
@@ -1037,8 +1037,9 @@ function startRecording() {
     }
   };
 
-  // Un solo segmento finale: evita frammenti temporizzati problematici su Safari iOS.
-  sessionRecorder.start(1000);
+  // Un unico blob per sessione: Safari riceve il chunk finale nell’evento stop.
+  // Ogni nuova registrazione crea un MediaRecorder e un array chunk indipendenti.
+  sessionRecorder.start();
   if ($("recordStart")) $("recordStart").disabled = true;
   if ($("recordStop")) $("recordStop").disabled = false;
   status("recordStatus","Registrazione in corso: video del canvas e audio del microfono iPhone.");
