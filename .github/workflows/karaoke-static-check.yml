@@ -42,7 +42,9 @@ jobs:
             snapshotExport: s.includes('recordingExportFile = sessionFile'),
             fiveScenes: (s.match(/sky1:/g) || []).length === 5,
             sceneRotation: s.includes('recordingActive ? 3 : 18'),
-            keepMicAlive: s.includes('sessionStream.getVideoTracks().forEach(track => track.stop())')
+            keepMicAlive: s.includes('sessionStream.getVideoTracks().forEach(track => track.stop())'),
+            lyricsRecorded: s.includes('function drawStageLyrics(ctx,w,h)') && s.includes('drawStageLyrics(ctx,w,h);'),
+            whitespaceWrap: s.includes('text.split(/\\s+/)')
           };
           console.log(checks);
           const failed = Object.entries(checks).filter(([, ok]) => !ok);
