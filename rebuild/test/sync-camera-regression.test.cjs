@@ -41,7 +41,7 @@ test("iPhone capture is reduced-load and lyrics have a manual timing calibration
   assert.match(app, /canvas\.captureStream\(20\)/);
   assert.match(app, /videoBitsPerSecond:1100000/);
   assert.match(app, /function lyricClock\(\)\{return Math\.max\(0,currentMusicTime\(\)-lyricsSyncOffset\)\}/);
-  assert.match(app, /time-t<=\\.8/);
+  assert.match(app, /time-t<=\.8/);
   assert.match(html, /id="lyricsSync"/);
   assert.match(html, /id="lyricsSyncValue"/);
 });
