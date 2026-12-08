@@ -1,7 +1,7 @@
 name: GREEN KARAOKE rebuild validation
 on:
   push:
-    branches: [rebuild/green-karaoke-clean-v1, fix/rebuild-visible-camera-source-20261208]
+    branches: [rebuild/green-karaoke-clean-v1, fix/rebuild-visible-camera-source-20261208, fix/rebuild-explicit-canvas-frame-pump-20261208]
     paths:
       - 'rebuild/**'
       - '.github/workflows/green-karaoke-rebuild-check.yml'
