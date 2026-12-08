@@ -29,9 +29,9 @@ test("iPhone recorder prefers automatic canvas capture and keeps manual requestF
  assert.match(app,/visualTrack\.requestFrame\(\)/);
 });
 test("completed stage draws count only after rendering and request frames only in manual fallback",()=>{
- assert.match(app,/canvasFramesDrawn\\+\\+;if\(activeCanvasTrack&&activeCanvasTrack\.readyState==="live"&&manualCanvasFrameCapture\)/);
- assert.match(app,/activeCanvasTrack\.requestFrame\(\);capturedFramesRequested\\+\\+/);
- assert.match(app,/frameNow-lastCanvasDrawAt<1000\\/30/);
+ assert.ok(app.includes('canvasFramesDrawn++;if(activeCanvasTrack&&activeCanvasTrack.readyState==="live"&&manualCanvasFrameCapture)'),"draw counter must increment after canvas rendering");
+ assert.ok(app.includes("activeCanvasTrack.requestFrame();capturedFramesRequested++"),"manual requestFrame must be counted only in fallback mode");
+ assert.match(app,/frameNow-lastCanvasDrawAt<1000\/30/);
 });
 test("recording preserves the 0.8 second next-line lead and current music clock",()=>{
  assert.match(app,/function lyricClock\(\)\{return Math\.max\(0,currentMusicTime\(\)-lyricsSyncOffset\)\}/);
