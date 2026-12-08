@@ -111,3 +111,11 @@ test("camera frame drawing never depends on requestVideoFrameCallback freshness 
   assert.doesNotMatch(app,/frameFresh=performance\.now\(\)-lastCameraFrameAt<2500/);
   assert.doesNotMatch(app,/cam\.requestVideoFrameCallback/);
 });
+
+
+test("LRC ignores timestamp-only blank rows and starts with the proven +8s user calibration",()=>{
+  assert.match(app,/lyricsSyncOffset=8/);
+  assert.match(app,/if\(!txt\)continue/);
+  assert.match(html,/id="lyricsSync" type="range" min="-8" max="8" step="0.1" value="8"/);
+  assert.match(html,/id="lyricsSyncValue">\+8\.0 s/);
+});
