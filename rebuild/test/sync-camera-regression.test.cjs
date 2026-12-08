@@ -27,7 +27,7 @@ test("camera preview frame freshness is checked before drawing into the recorded
   assert.match(app, /Fotocamera ferma: registrazione interrotta/);
   assert.match(app, /requestVideoFrameCallback/);
   assert.match(app, /cameraWatchdog=setInterval/);
-  assert.match(app, /canvas\.captureStream\(20\)/);
+  assert.match(app, /canvas\.captureStream\(0\)/);
 });
 
 test("microphone noise reduction is enabled without echo cancellation that could suppress YouTube music", () => {
@@ -38,7 +38,7 @@ test("microphone noise reduction is enabled without echo cancellation that could
 });
 
 test("iPhone capture is reduced-load and lyrics have a manual timing calibration without changing the 0.8s preview lead", () => {
-  assert.match(app, /canvas\.captureStream\(20\)/);
+  assert.match(app, /canvas\.captureStream\(0\)/);
   assert.match(app, /videoBitsPerSecond:1100000/);
   assert.match(app, /function lyricClock\(\)\{return Math\.max\(0,currentMusicTime\(\)-lyricsSyncOffset\)\}/);
   assert.match(app, /time-t<=\.8/);
@@ -50,7 +50,7 @@ test("iPhone capture is reduced-load and lyrics have a manual timing calibration
 test("canvas compositor is capped to 20 visual updates per second to reduce iPhone encoder pressure", () => {
   assert.match(app, /lastCanvasDrawAt=0/);
   assert.match(app, /frameNow-lastCanvasDrawAt<50/);
-  assert.match(app, /canvas\.captureStream\(20\)/);
+  assert.match(app, /canvas\.captureStream\(0\)/);
 });
 
 test("artist or title input automatically searches and loads synchronized lyrics without requiring the manual search button",()=>{
@@ -83,4 +83,13 @@ test("YouTube player title automatically triggers lyric lookup without manual co
   assert.match(app,/onReady:\(\)=>\{say\("musicStatus"/);
   assert.match(app,/getVideoData\?\.\(\)\?\.title/);
   assert.match(app,/searchLyricsForQuery\(\)\}updateLyrics\(\)/);
+});
+
+
+test("iPhone recorder requests each composed canvas frame explicitly when supported",()=>{
+  assert.match(app,/activeCanvasTrack\?\.requestFrame/);
+  assert.match(app,/const visualStream=canvas\.captureStream\(0\)/);
+  assert.match(app,/typeof visualTrack\.requestFrame==="function"/);
+  assert.match(app,/const fallback=canvas\.captureStream\(15\)/);
+  assert.match(app,/activeCanvasTrack===s\.stream\.getVideoTracks\(\)\[0\]\)activeCanvasTrack=null/);
 });
