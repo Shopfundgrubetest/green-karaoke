@@ -1,0 +1,36 @@
+name: GREEN KARAOKE isolated preview artifact
+on:
+  push:
+    branches: [fix/rebuild-ios-recording-frame-freeze-20261208]
+    paths:
+      - 'rebuild/**'
+      - '.github/workflows/green-karaoke-artifact-preview.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: green-karaoke-artifact-preview
+  cancel-in-progress: true
+jobs:
+  package-preview:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout isolated fix branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - name: Validate preview entrypoint
+        run: |
+          test -s rebuild/index.html
+          test -s rebuild/app.js
+          test -s rebuild/style.css
+          test -s rebuild/sw.js
+          echo "Preview source files present at ${GITHUB_SHA}"
+      - name: Package isolated rebuild preview
+        uses: actions/upload-artifact@v4
+        with:
+          name: green-karaoke-ios-fix-preview-${{ github.run_number }}
+          path: rebuild/
+          if-no-files-found: error
+          retention-days: 7
