@@ -94,7 +94,7 @@ test("iPhone recorder explicitly pushes each 30fps canvas frame to MediaRecorder
   assert.match(app,/visualTrack\.requestFrame\(\)/);
   assert.match(app,/activeCanvasTrack\.requestFrame\(\)/);
   assert.match(app,/canvas\.captureStream\(30\)/); // compatibility fallback
-  assert.match(app,/inviato un fotogramma canvas/);
+  assert.match(app,/un fotogramma inviato per ogni disegno canvas/);
   assert.match(app,/activeCanvasTrack=null/);
 });
 
