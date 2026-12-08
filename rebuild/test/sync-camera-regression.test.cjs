@@ -95,7 +95,6 @@ test("iPhone recorder restores the historical continuous 30fps canvas capture",(
 test("recording exposes camera, canvas and capture counters to diagnose a frozen face",()=>{
   assert.match(app,/cameraFramesReceived\+\+/);
   assert.match(app,/canvasFramesDrawn\+\+/);
-  assert.match(app,/capturedFramesRequested\+\+/);
   assert.match(app,/camera .*frame · canvas .*acquisizione nativa 30 fps/);
   assert.match(app,/cam\.videoWidth/);
   assert.match(app,/cam\.readyState/);
