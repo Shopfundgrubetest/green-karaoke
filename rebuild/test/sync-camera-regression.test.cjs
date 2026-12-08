@@ -27,7 +27,7 @@ test("camera preview frame freshness is checked before drawing into the recorded
   assert.match(app, /Fotocamera ferma: registrazione interrotta/);
   assert.match(app, /requestVideoFrameCallback/);
   assert.match(app, /cameraWatchdog=setInterval/);
-  assert.match(app, /canvas\.captureStream\(15\)/);
+  assert.match(app, /canvas\.captureStream\(30\)/);
 });
 
 test("microphone noise reduction is enabled without echo cancellation that could suppress YouTube music", () => {
@@ -38,7 +38,7 @@ test("microphone noise reduction is enabled without echo cancellation that could
 });
 
 test("iPhone capture is reduced-load and lyrics have a manual timing calibration without changing the 0.8s preview lead", () => {
-  assert.match(app, /canvas\.captureStream\(15\)/);
+  assert.match(app, /canvas\.captureStream\(30\)/);
   assert.match(app, /videoBitsPerSecond:1100000/);
   assert.match(app, /function lyricClock\(\)\{return Math\.max\(0,currentMusicTime\(\)-lyricsSyncOffset\)\}/);
   assert.match(app, /time-t<=\.8/);
@@ -49,8 +49,8 @@ test("iPhone capture is reduced-load and lyrics have a manual timing calibration
 
 test("canvas compositor is capped to 20 visual updates per second to reduce iPhone encoder pressure", () => {
   assert.match(app, /lastCanvasDrawAt=0/);
-  assert.match(app, /frameNow-lastCanvasDrawAt<50/);
-  assert.match(app, /canvas\.captureStream\(15\)/);
+  assert.match(app, /frameNow-lastCanvasDrawAt<1000/30/);
+  assert.match(app, /canvas\.captureStream\(30\)/);
 });
 
 test("artist or title input automatically searches and loads synchronized lyrics without requiring the manual search button",()=>{
@@ -86,9 +86,9 @@ test("YouTube player title automatically triggers lyric lookup without manual co
 });
 
 
-test("iPhone recorder uses native continuous canvas capture instead of manual requestFrame",()=>{
-  assert.match(app,/canvas\.captureStream\(15\)/);
-  assert.match(app,/Acquisizione video continua del canvas attiva/);
+test("iPhone recorder restores the historical continuous 30fps canvas capture",()=>{
+  assert.match(app,/canvas\.captureStream\(30\)/);
+  assert.match(app,/Acquisizione continua del canvas attiva · 30 fps/);
   assert.match(app,/activeCanvasTrack=null/);
 });
 
@@ -96,7 +96,9 @@ test("recording exposes camera, canvas and capture counters to diagnose a frozen
   assert.match(app,/cameraFramesReceived\+\+/);
   assert.match(app,/canvasFramesDrawn\+\+/);
   assert.match(app,/capturedFramesRequested\+\+/);
-  assert.match(app,/camera .*frame · canvas .*acquisizione nativa 15 fps/);
+  assert.match(app,/camera .*frame · canvas .*acquisizione nativa 30 fps/);
   assert.match(app,/cam\.videoWidth/);
   assert.match(app,/cam\.readyState/);
 });
+
+test("camera frame drawing never depends on requestVideoFrameCallback freshness timeout",()=>{\n  assert.match(app,/x\\.drawImage\\(cam,0,0,cw,ch\\)/);\n  assert.doesNotMatch(app,/frameFresh=performance\\.now\\(\\)-lastCameraFrameAt<2500/);\n  assert.doesNotMatch(app,/cam\\.requestVideoFrameCallback/);\n});\n
