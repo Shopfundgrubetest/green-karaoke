@@ -1,6 +1,6 @@
 (()=>{"use strict";
 const $=id=>document.getElementById(id),say=(id,msg)=>{const e=$(id);if(e)e.textContent=msg};
-let camera=null,raf=0,cameraWatchdog=0,cameraFrameCallback=0,takeNo=0,currentTake=null,finalizedTake=null,takeHistory=[],ytPlayer=null,ytReady=false,lyricRows=[],sceneIndex=0,stageClock=0,libraryReady=false,lastYTTime=0,lastLyricsUiUpdate=0,lastCameraTime=-1,lastCameraFrameAt=0,lyricsSyncOffset=0;
+let camera=null,raf=0,cameraWatchdog=0,cameraFrameCallback=0,takeNo=0,currentTake=null,finalizedTake=null,takeHistory=[],ytPlayer=null,ytReady=false,lyricRows=[],sceneIndex=0,stageClock=0,libraryReady=false,lastYTTime=0,lastLyricsUiUpdate=0,lastCameraTime=-1,lastCameraFrameAt=0,lastCanvasDrawAt=0,lyricsSyncOffset=0;
 let libraryDbPromise=null;
 const memoryLibrary=new Map();
 function openLibraryDb(){if(!("indexedDB" in window))return Promise.resolve({memory:true});if(!libraryDbPromise)libraryDbPromise=new Promise((resolve,reject)=>{const req=indexedDB.open("green-karaoke-library",1);req.onupgradeneeded=()=>{if(!req.result.objectStoreNames.contains("takes"))req.result.createObjectStore("takes",{keyPath:"id"})};req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error||Error("Apertura archivio non riuscita"))});return libraryDbPromise}
@@ -24,6 +24,7 @@ function lyricClock(){return Math.max(0,currentMusicTime()-lyricsSyncOffset)}
 function activeLyrics(){if(!lyricRows.length)return {current:"",next:""};const t=lyricClock(),idx=lastIndexAtTime(t),next=idx+1;return{current:idx>=0?lyricRows[idx].text:"",next:next<lyricRows.length&&lyricRows[next].time-t<=.8&&lyricRows[next].time>t?lyricRows[next].text:""}}
 function updateLyrics(){const l=activeLyrics();$("stageLyrics").textContent=[l.current,l.next].filter(Boolean).join("\n");[...$("lyricsDisplay").children].forEach((e,i)=>{const idx=lastIndexAtTime(lyricClock());e.className=i===idx?"current":i===idx+1&&l.next?"next":""})}
 function drawStage(){
+const frameNow=performance.now();if(frameNow-lastCanvasDrawAt<50){raf=requestAnimationFrame(drawStage);return}lastCanvasDrawAt=frameNow;
 const c=$("stageCanvas"),x=c.getContext("2d"),w=c.width,h=c.height,t=performance.now()/1000,tropical=$("tropical").checked,look=$("stageLook")?.value||"auto",autoScene=Math.floor(t/14)%4;
 const scene=look==="auto"?autoScene:({sunset:0,sunrise:1,golden:2,moonlight:3,neon:4}[look]??autoScene);
 const palettes=[["#ffc98c","#e27d68","#167b86","#e9ad70"],["#b8e3df","#f2bd91","#4a9a9b","#d9b77e"],["#ffd18b","#ed9a62","#277b82","#f4c47e"],["#182b55","#453e78","#153f62","#18334d"],["#101b45","#57266f","#073f63","#13264b"]],pal=palettes[scene];
