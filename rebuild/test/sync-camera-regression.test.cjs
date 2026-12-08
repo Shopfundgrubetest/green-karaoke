@@ -52,8 +52,8 @@ test("iPhone capture uses historical continuous 30fps rendering and preserves 0.
 test("canvas compositor runs at 30 visual updates per second to match historical capture", () => {
   assert.match(app, /lastCanvasDrawAt=0/);
   assert.ok(app.includes("frameNow-lastCanvasDrawAt<1000/30"));
-  assert.match(app, /canvas\.captureStream\(0\)/);
-  assert.match(app, /activeCanvasTrack\.requestFrame\(\)/);
+  assert.match(app, /canvas\.captureStream\(30\)/);
+  assert.doesNotMatch(app, /activeCanvasTrack\.requestFrame\(\)/);
 });
 
 test("artist or title input automatically searches and loads synchronized lyrics without requiring the manual search button",()=>{
@@ -89,19 +89,18 @@ test("YouTube player title automatically triggers lyric lookup without manual co
 });
 
 
-test("iPhone recorder explicitly pushes each 30fps canvas frame to MediaRecorder when requestFrame is supported",()=>{
+test("iPhone recorder relies on continuous 30fps canvas capture, not manual frame requests",()=>{
   assert.match(app,/canvas\.captureStream\(30\)/);
-  assert.match(app,/visualTrack\.requestFrame\(\)/);
+  assert.doesNotMatch(app,/canvas\.captureStream\(0\)/);
+  assert.doesNotMatch(app,/visualTrack\.requestFrame\(\)/);
   assert.doesNotMatch(app,/activeCanvasTrack\.requestFrame\(\)/);
-  assert.match(app,/canvas\.captureStream\(30\)/); // compatibility fallback
-  assert.match(app,/un fotogramma inviato per ogni disegno canvas/);
-  assert.match(app,/activeCanvasTrack=null/);
+  assert.match(app,/Acquisizione continua canvas attiva/);
 });
 
 test("recording exposes camera, canvas and capture counters to diagnose a frozen face",()=>{
   assert.match(app,/cameraFramesReceived\+\+/);
   assert.match(app,/canvasFramesDrawn\+\+/);
-  assert.match(app,/camera \+.*frame · canvas \+.*inviati al registratore \+.*traccia/);
+  assert.match(app,/camera \+.*frame · canvas \+.*frame canvas attivi \+.*traccia/);
   assert.match(app,/cam\.videoWidth/);
   assert.match(app,/cam\.readyState/);
 });
