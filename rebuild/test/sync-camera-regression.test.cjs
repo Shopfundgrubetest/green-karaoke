@@ -45,3 +45,10 @@ test("iPhone capture is reduced-load and lyrics have a manual timing calibration
   assert.match(html, /id="lyricsSync"/);
   assert.match(html, /id="lyricsSyncValue"/);
 });
+
+
+test("canvas compositor is capped to 20 visual updates per second to reduce iPhone encoder pressure", () => {
+  assert.match(app, /lastCanvasDrawAt=0/);
+  assert.match(app, /frameNow-lastCanvasDrawAt<50/);
+  assert.match(app, /canvas\\.captureStream\\(20\\)/);
+});
