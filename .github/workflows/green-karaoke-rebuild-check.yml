@@ -1,7 +1,7 @@
 name: GREEN KARAOKE rebuild validation
 on:
   push:
-    branches: [rebuild/green-karaoke-clean-v1, fix/rebuild-visible-camera-source-20261208, fix/rebuild-explicit-canvas-frame-pump-20261208]
+    branches: [rebuild/green-karaoke-clean-v1, fix/rebuild-visible-camera-source-20261208, fix/rebuild-explicit-canvas-frame-pump-20261208, fix/rebuild-ios-recording-frame-freeze-20261208]
     paths:
       - 'rebuild/**'
       - '.github/workflows/green-karaoke-rebuild-check.yml'
@@ -38,4 +38,4 @@ jobs:
           print(f'PASS: {len(ids)} DOM ids; {len(refs)} JS references; required controls present')
           PY
 
-# Re-run validation after the sequential recorder regression assertion update.
+# Validate the isolated iOS recording fix branch on every push.
