@@ -21,13 +21,13 @@ test("synced lyric search prefers timestamped results and ranks track matches", 
   assert.match(app, /time-t<=\.8/);
 });
 
-test("camera preview frame freshness is checked before drawing into the recorded canvas", () => {
-  assert.match(app, /lastCameraFrameAt=performance\.now\(\)/);
-  assert.match(app, /performance\.now\(\)-lastCameraFrameAt<2500/);
-  assert.match(app, /Fotocamera ferma: registrazione interrotta/);
-  assert.match(app, /requestVideoFrameCallback/);
-  assert.match(app, /cameraWatchdog=setInterval/);
-  assert.match(app, /canvas\.captureStream\(30\)/);
+test("camera preview is drawn continuously without an RVFC freshness gate",()=>{
+  assert.match(app,/lastCameraFrameAt=performance\.now\(\)/);
+  assert.match(app,/x\.drawImage\(cam,0,0,cw,ch\)/);
+  assert.doesNotMatch(app,/frameFresh=performance\.now\(\)-lastCameraFrameAt<2500/);
+  assert.doesNotMatch(app,/cam\.requestVideoFrameCallback/);
+  assert.match(app,/cameraWatchdog=setInterval/);
+  assert.match(app,/canvas\.captureStream\(30\)/);
 });
 
 test("microphone noise reduction is enabled without echo cancellation that could suppress YouTube music", () => {
@@ -37,7 +37,7 @@ test("microphone noise reduction is enabled without echo cancellation that could
   assert.match(html, /id="stageRecord"/);
 });
 
-test("iPhone capture is reduced-load and lyrics have a manual timing calibration without changing the 0.8s preview lead", () => {
+test("iPhone capture uses historical continuous 30fps rendering and preserves 0.8s lyric lead", () => {
   assert.match(app, /canvas\.captureStream\(30\)/);
   assert.match(app, /videoBitsPerSecond:1100000/);
   assert.match(app, /function lyricClock\(\)\{return Math\.max\(0,currentMusicTime\(\)-lyricsSyncOffset\)\}/);
@@ -47,7 +47,7 @@ test("iPhone capture is reduced-load and lyrics have a manual timing calibration
 });
 
 
-test("canvas compositor is capped to 20 visual updates per second to reduce iPhone encoder pressure", () => {
+test("canvas compositor runs at 30 visual updates per second to match historical capture", () => {
   assert.match(app, /lastCanvasDrawAt=0/);
   assert.ok(app.includes("frameNow-lastCanvasDrawAt<1000/30"));
   assert.match(app, /canvas\.captureStream\(30\)/);
