@@ -27,8 +27,8 @@ test("camera preview is drawn continuously without an RVFC freshness gate",()=>{
   assert.doesNotMatch(app,/frameFresh=performance\.now\(\)-lastCameraFrameAt<2500/);
   assert.doesNotMatch(app,/cam\.requestVideoFrameCallback/);
   assert.match(app,/cameraWatchdog=setInterval/);
-  assert.match(app,/canvas\.captureStream\(0\)/);
-  assert.match(app,/visualTrack\.requestFrame\(\)/);
+  assert.match(app,/canvas\.captureStream\(30\)/);
+  assert.doesNotMatch(app,/visualTrack\.requestFrame\(\)/);
 });
 
 test("microphone noise reduction is enabled without echo cancellation that could suppress YouTube music", () => {
@@ -39,8 +39,8 @@ test("microphone noise reduction is enabled without echo cancellation that could
 });
 
 test("iPhone capture uses historical continuous 30fps rendering and preserves 0.8s lyric lead", () => {
-  assert.match(app, /canvas\.captureStream\(0\)/);
-  assert.match(app, /activeCanvasTrack\.requestFrame\(\)/);
+  assert.match(app, /canvas\.captureStream\(30\)/);
+  assert.doesNotMatch(app, /activeCanvasTrack\.requestFrame\(\)/);
   assert.match(app, /videoBitsPerSecond:1100000/);
   assert.match(app, /function lyricClock\(\)\{return Math\.max\(0,currentMusicTime\(\)-lyricsSyncOffset\)\}/);
   assert.match(app, /time-t<=\.8/);
@@ -90,9 +90,9 @@ test("YouTube player title automatically triggers lyric lookup without manual co
 
 
 test("iPhone recorder explicitly pushes each 30fps canvas frame to MediaRecorder when requestFrame is supported",()=>{
-  assert.match(app,/canvas\.captureStream\(0\)/);
+  assert.match(app,/canvas\.captureStream\(30\)/);
   assert.match(app,/visualTrack\.requestFrame\(\)/);
-  assert.match(app,/activeCanvasTrack\.requestFrame\(\)/);
+  assert.doesNotMatch(app,/activeCanvasTrack\.requestFrame\(\)/);
   assert.match(app,/canvas\.captureStream\(30\)/); // compatibility fallback
   assert.match(app,/un fotogramma inviato per ogni disegno canvas/);
   assert.match(app,/activeCanvasTrack=null/);
@@ -118,4 +118,12 @@ test("LRC ignores timestamp-only blank rows and starts with the proven +8s user 
   assert.match(app,/if\(!txt\)continue/);
   assert.match(html,/id="lyricsSync" type="range" min="-8" max="8" step="0.1" value="8"/);
   assert.match(html,/id="lyricsSyncValue">\+8\.0 s/);
+});
+
+
+test("iPhone recorder uses native continuous canvas capture instead of manual zero-fps frame requests",()=>{
+ assert.match(app,/canvas\.captureStream\(30\)/);
+ assert.doesNotMatch(app,/canvas\.captureStream\(0\)/);
+ assert.doesNotMatch(app,/activeCanvasTrack\.requestFrame\(\)/);
+ assert.match(app,/Acquisizione continua canvas attiva/);
 });
