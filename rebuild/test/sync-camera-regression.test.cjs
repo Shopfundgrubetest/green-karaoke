@@ -86,16 +86,7 @@ test("YouTube player title automatically triggers lyric lookup without manual co
 });
 
 
-test("iPhone recorder requests each composed canvas frame explicitly when supported",()=>{
-  assert.match(app,/activeCanvasTrack\?\.requestFrame/);
-  assert.match(app,/const visualStream=canvas\.captureStream\(0\)/);
-  assert.match(app,/typeof visualTrack\.requestFrame==="function"/);
-  assert.match(app,/const fallback=canvas\.captureStream\(15\)/);
-  assert.match(app,/activeCanvasTrack===s\.stream\.getVideoTracks\(\)\[0\]\)activeCanvasTrack=null/);
-});
-
-
-test("recording exposes camera, canvas and capture counters to diagnose a frozen face",()=>{
+test("iPhone recorder uses native continuous canvas capture instead of manual requestFrame",()=>{\n  assert.match(app,/canvas\\.captureStream\\(15\\)/);\n  assert.match(app,/Acquisizione video continua del canvas attiva/);\n  assert.match(app,/activeCanvasTrack=null/);\n});\n\ntest("recording exposes camera, canvas and capture counters to diagnose a frozen face",()=>{
   assert.match(app,/cameraFramesReceived\+\+/);
   assert.match(app,/canvasFramesDrawn\+\+/);
   assert.match(app,/capturedFramesRequested\+\+/);
