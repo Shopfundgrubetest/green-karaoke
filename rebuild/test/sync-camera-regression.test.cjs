@@ -68,3 +68,19 @@ test("plain lyrics never collapse to the final line; fallback rows receive estim
   assert.match(app,/estimated:true/);
   assert.match(app,/scorrimento temporizzato stimato/);
 });
+
+
+test("artist-only automatic lyric search presents matching tracks instead of loading an arbitrary song",()=>{
+  assert.match(app,/function normalizeLyricsQuery/);
+  assert.match(app,/artistMatches=data\.filter/);
+  assert.match(app,/const artistOnly=artistMatches\.length>0&&titleMatches\.length===0/);
+  assert.match(app,/showArtistTrackChoices\(unique,q\)/);
+  assert.match(app,/loadLyricsEntry\(item\)/);
+  assert.match(html,/id="lyricsResults"/);
+});
+
+test("YouTube player title automatically triggers lyric lookup without manual copy and paste",()=>{
+  assert.match(app,/onReady:\(\)=>\{say\("musicStatus"/);
+  assert.match(app,/getVideoData\?\.\(\)\?\.title/);
+  assert.match(app,/searchLyricsForQuery\(\)\}updateLyrics\(\)/);
+});
