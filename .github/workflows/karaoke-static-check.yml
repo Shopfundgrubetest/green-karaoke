@@ -7,6 +7,7 @@ on:
       - "app.js"
       - "index.html"
       - "sw.js"
+      - "style.css"
       - ".github/workflows/karaoke-static-check.yml"
   pull_request:
     branches: [main]
@@ -34,16 +35,21 @@ jobs:
         run: node --check app.js
       - name: Check cache versions
         run: |
-          grep -q 'app.js?v=109' index.html
-          grep -q 'green-karaoke-109' sw.js
+          grep -q 'app.js?v=111' index.html
+          grep -q 'green-karaoke-111' sw.js
       - name: Check required recording and sync invariants
         run: |
           node --input-type=module <<'NODE'
           import fs from 'node:fs';
           const s = fs.readFileSync('app.js', 'utf8');
+          const css = fs.readFileSync("style.css", "utf8");
+          const html = fs.readFileSync("index.html", "utf8");
           const checks = {
             sync: s.includes('function syncLyrics()'),
-            continuousCanvasFrameLoop: s.includes('animationFrame=requestAnimationFrame(drawKaraokeFrame);') && s.includes('1000/30'),
+            continuousCanvasFrameLoop: s.includes('animationFrame = requestAnimationFrame(drawKaraokeFrame);') && s.includes('now - lastCanvasDrawAt >= 32'),
+            videoSourceRemainsInStage: html.indexOf('id="cameraPreview"') > html.indexOf('id="karaokeStage"') && css.includes('opacity:.01!important') && !css.includes('left:-10px!important'),
+            cameraFrameWatchdog: s.includes('function trackCameraVideoFrames()') && s.includes('lastCameraFrameAt'),
+            segmentationThrottled: s.includes('now-lastSegmentationAt>=250') && s.includes('segmentationInputCanvas.width=360'),
             frameErrorRecovery: s.includes('Ripristino automatico del fotogramma video attivo.'),
             syncInterval: s.includes('window.setInterval(syncLyrics, 200)'),
             lyricAnticipation: s.includes('const anticipation = 0.8'),
