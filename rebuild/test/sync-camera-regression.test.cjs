@@ -101,4 +101,8 @@ test("recording exposes camera, canvas and capture counters to diagnose a frozen
   assert.match(app,/cam\.readyState/);
 });
 
-test("camera frame drawing never depends on requestVideoFrameCallback freshness timeout",()=>{\n  assert.match(app,/x\\.drawImage\\(cam,0,0,cw,ch\\)/);\n  assert.doesNotMatch(app,/frameFresh=performance\\.now\\(\\)-lastCameraFrameAt<2500/);\n  assert.doesNotMatch(app,/cam\\.requestVideoFrameCallback/);\n});\n
+test("camera frame drawing never depends on requestVideoFrameCallback freshness timeout",()=>{
+  assert.match(app,/x\.drawImage\(cam,0,0,cw,ch\)/);
+  assert.doesNotMatch(app,/frameFresh=performance\.now\(\)-lastCameraFrameAt<2500/);
+  assert.doesNotMatch(app,/cam\.requestVideoFrameCallback/);
+});
