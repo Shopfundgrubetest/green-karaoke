@@ -93,3 +93,13 @@ test("iPhone recorder requests each composed canvas frame explicitly when suppor
   assert.match(app,/const fallback=canvas\.captureStream\(15\)/);
   assert.match(app,/activeCanvasTrack===s\.stream\.getVideoTracks\(\)\[0\]\)activeCanvasTrack=null/);
 });
+
+
+test("recording exposes camera, canvas and capture counters to diagnose a frozen face",()=>{
+  assert.match(app,/cameraFramesReceived\+\+/);
+  assert.match(app,/canvasFramesDrawn\+\+/);
+  assert.match(app,/capturedFramesRequested\+\+/);
+  assert.match(app,/camera .*frame · canvas .*inviati/);
+  assert.match(app,/cam\.videoWidth/);
+  assert.match(app,/cam\.readyState/);
+});
