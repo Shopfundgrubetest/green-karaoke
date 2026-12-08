@@ -96,7 +96,7 @@ test("recording exposes camera, canvas and capture counters to diagnose a frozen
   assert.match(app,/cameraFramesReceived\+\+/);
   assert.match(app,/canvasFramesDrawn\+\+/);
   assert.match(app,/capturedFramesRequested\+\+/);
-  assert.match(app,/camera .*frame · canvas .*inviati/);
+  assert.match(app,/camera .*frame · canvas .*acquisizione nativa 15 fps/);
   assert.match(app,/cam\.videoWidth/);
   assert.match(app,/cam\.readyState/);
 });
