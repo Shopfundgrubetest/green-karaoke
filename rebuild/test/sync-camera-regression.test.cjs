@@ -52,3 +52,12 @@ test("canvas compositor is capped to 20 visual updates per second to reduce iPho
   assert.match(app, /frameNow-lastCanvasDrawAt<50/);
   assert.match(app, /canvas\.captureStream\(20\)/);
 });
+
+test("artist or title input automatically searches and loads synchronized lyrics without requiring the manual search button",()=>{
+  assert.match(app,/function searchLyricsForQuery\(\)/);
+  assert.match(app,/scheduleAutomaticLyricsSearch/);
+  assert.match(app,/songQuery.*addEventListener\("input"/);
+  assert.match(app,/lyricsQuery.*addEventListener\("input"/);
+  assert.match(app,/lastAutoLyricsQuery=current;searchLyricsForQuery\(\)/);
+  assert.match(app,/data\.filter\(x=>x\.syncedLyrics\)/);
+});
