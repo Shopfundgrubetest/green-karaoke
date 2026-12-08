@@ -61,3 +61,10 @@ test("artist or title input automatically searches and loads synchronized lyrics
   assert.match(app,/lastAutoLyricsQuery=current;searchLyricsForQuery\(\)/);
   assert.match(app,/data\.filter\(x=>x\.syncedLyrics\)/);
 });
+
+test("plain lyrics never collapse to the final line; fallback rows receive estimated timestamps",()=>{
+  assert.match(app,/Number\.isFinite\(lyricRows\[i\]\.time\)/);
+  assert.match(app,/duration>0\?duration\/plain\.length:4/);
+  assert.match(app,/estimated:true/);
+  assert.match(app,/scorrimento temporizzato stimato/);
+});
