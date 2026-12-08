@@ -4,6 +4,7 @@ const fs = require("node:fs");
 
 const app = fs.readFileSync("rebuild/app.js", "utf8");
 const html = fs.readFileSync("rebuild/index.html", "utf8");
+const css = fs.readFileSync("rebuild/style.css", "utf8");
 
 test("YouTube lyric clock updates on player state changes and during stage rendering", () => {
   assert.match(app, /onStateChange:\s*\(\)=>updateLyrics\(\)/);
@@ -125,4 +126,11 @@ test("iPhone recorder uses native continuous canvas capture instead of manual ze
  assert.doesNotMatch(app,/canvas\.captureStream\(0\)/);
  assert.doesNotMatch(app,/activeCanvasTrack\.requestFrame\(\)/);
  assert.match(app,/Acquisizione continua canvas attiva/);
+});
+
+
+test("iPhone camera source stays composited and decodable while the stage canvas is recorded",()=>{
+  assert.match(css,/\.stage video\{z-index:1;opacity:\.02;pointer-events:none;transform:scaleX\(-1\)\}/);
+  assert.doesNotMatch(css,/\.stage video\{z-index:-1;opacity:0;/);
+  assert.match(html,/app\.js\?v=20261208-visible-source1/);
 });
