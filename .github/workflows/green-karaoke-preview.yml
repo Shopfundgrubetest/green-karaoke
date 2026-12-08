@@ -1,7 +1,7 @@
 name: GREEN KARAOKE iPhone preview
 on:
   push:
-    branches: [rebuild/green-karaoke-clean-v1]
+    branches: [rebuild/green-karaoke-clean-v1, fix/rebuild-visible-camera-source-20261208]
     paths:
       - 'rebuild/**'
       - '.github/workflows/green-karaoke-preview.yml'
@@ -24,7 +24,7 @@ jobs:
       - name: Checkout isolated rebuild branch
         uses: actions/checkout@v4
         with:
-          ref: rebuild/green-karaoke-clean-v1
+          ref: fix/rebuild-visible-camera-source-20261208
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
       - name: Upload rebuild folder as preview site
