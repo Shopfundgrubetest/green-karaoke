@@ -15,6 +15,7 @@ on:
       - "app.js"
       - "index.html"
       - "sw.js"
+      - "style.css"
       - ".github/workflows/karaoke-static-check.yml"
   workflow_dispatch:
 
@@ -47,7 +48,7 @@ jobs:
           const checks = {
             sync: s.includes('function syncLyrics()'),
             continuousCanvasFrameLoop: s.includes('animationFrame = requestAnimationFrame(drawKaraokeFrame);') && s.includes('now - lastCanvasDrawAt >= 32'),
-            videoSourceRemainsInStage: html.indexOf('id="cameraPreview"') > html.indexOf('id="karaokeStage"') && css.includes('opacity:.01!important') && !css.includes('left:-10px!important'),
+            videoSourceRemainsInStage: html.indexOf('id="cameraPreview"') > html.indexOf('id="karaokeStage"') && css.includes('opacity:.01!important') && !css.includes('left:-10px!important') && !css.includes('body.stage-fullscreen #cameraPreview'),
             cameraFrameWatchdog: s.includes('function trackCameraVideoFrames()') && s.includes('lastCameraFrameAt'),
             segmentationThrottled: s.includes('now-lastSegmentationAt>=250') && s.includes('segmentationInputCanvas.width=360'),
             frameErrorRecovery: s.includes('Ripristino automatico del fotogramma video attivo.'),
