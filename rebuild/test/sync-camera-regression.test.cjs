@@ -22,15 +22,15 @@ test("camera frames are drawn without a stale-frame gate",()=>{
 test("camera audio capture retains microphone settings",()=>{
  assert.match(app,/audio:\{echoCancellation:false,noiseSuppression:true,autoGainControl:true\}/);
 });
-test("iPhone recorder uses explicit frame capture with Safari fallback",()=>{
- assert.match(app,/canvas\.captureStream\(0\)/);
- assert.match(app,/visualTrack\.requestFrame\(\)/);
+test("iPhone recorder prefers automatic canvas capture and keeps manual requestFrame as fallback",()=>{
  assert.match(app,/canvas\.captureStream\(30\)/);
- assert.match(app,/activeCanvasTrack\.requestFrame\(\)/);
+ assert.match(app,/canvas\.captureStream\(0\)/);
+ assert.ok(app.indexOf("canvas.captureStream(30)")<app.indexOf("canvas.captureStream(0)"),"automatic 30 fps capture must be attempted first");
+ assert.match(app,/visualTrack\.requestFrame\(\)/);
 });
-test("each completed stage draw explicitly requests a recorder frame",()=>{
- assert.match(app,/activeCanvasTrack&&activeCanvasTrack\.readyState==="live"&&manualCanvasFrameCapture/);
- assert.match(app,/activeCanvasTrack\.requestFrame\(\);capturedFramesRequested\+\+/);
+test("completed stage draws count only after rendering and request frames only in manual fallback",()=>{
+ assert.ok(app.includes('canvasFramesDrawn++;if(activeCanvasTrack&&activeCanvasTrack.readyState==="live"&&manualCanvasFrameCapture)'),"draw counter must increment after canvas rendering");
+ assert.ok(app.includes("activeCanvasTrack.requestFrame();capturedFramesRequested++"),"manual requestFrame must be counted only in fallback mode");
  assert.match(app,/frameNow-lastCanvasDrawAt<1000\/30/);
 });
 test("recording preserves the 0.8 second next-line lead and current music clock",()=>{
@@ -56,5 +56,5 @@ test("YouTube title can trigger lyric lookup automatically",()=>{
 test("iPhone camera remains in the stage rendering tree",()=>{
  assert.match(css,/\.stage video\{z-index:1;opacity:\.02;/);
  assert.doesNotMatch(css,/\.stage video\{z-index:-1;opacity:0;/);
- assert.match(html,/app\.js\?v=20261208-framepump1/);
+ assert.match(html,/app\.js\?v=20261208-autocapture1/);
 });
