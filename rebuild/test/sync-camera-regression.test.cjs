@@ -22,16 +22,16 @@ test("camera frames are drawn without a stale-frame gate",()=>{
 test("camera audio capture retains microphone settings",()=>{
  assert.match(app,/audio:\{echoCancellation:false,noiseSuppression:true,autoGainControl:true\}/);
 });
-test("iPhone recorder uses explicit frame capture with Safari fallback",()=>{
- assert.match(app,/canvas\.captureStream\(0\)/);
- assert.match(app,/visualTrack\.requestFrame\(\)/);
- assert.match(app,/canvas\.captureStream\(30\)/);
- assert.match(app,/activeCanvasTrack\.requestFrame\(\)/);
+test("iPhone recorder prefers automatic canvas capture and keeps manual requestFrame as fallback",()=>{
+ assert.match(app,/canvas\\.captureStream\\(30\\)/);
+ assert.match(app,/canvas\\.captureStream\\(0\\)/);
+ assert.ok(app.indexOf("canvas.captureStream(30)")<app.indexOf("canvas.captureStream(0)"),"automatic 30 fps capture must be attempted first");
+ assert.match(app,/visualTrack\\.requestFrame\\(\\)/);
 });
-test("each completed stage draw explicitly requests a recorder frame",()=>{
- assert.match(app,/activeCanvasTrack&&activeCanvasTrack\.readyState==="live"&&manualCanvasFrameCapture/);
- assert.match(app,/activeCanvasTrack\.requestFrame\(\);capturedFramesRequested\+\+/);
- assert.match(app,/frameNow-lastCanvasDrawAt<1000\/30/);
+test("completed stage draws count only after rendering and request frames only in manual fallback",()=>{
+ assert.match(app,/canvasFramesDrawn\\+\\+;if\\(activeCanvasTrack&&activeCanvasTrack\\.readyState==="live"&&manualCanvasFrameCapture\\)/);
+ assert.match(app,/activeCanvasTrack\\.requestFrame\\(\\);capturedFramesRequested\\+\\+/);
+ assert.match(app,/frameNow-lastCanvasDrawAt<1000\\/30/);
 });
 test("recording preserves the 0.8 second next-line lead and current music clock",()=>{
  assert.match(app,/function lyricClock\(\)\{return Math\.max\(0,currentMusicTime\(\)-lyricsSyncOffset\)\}/);
