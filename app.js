@@ -47,6 +47,8 @@ let recordingUrl = null;
 let lyrics = [];
 let lyricsSyncMode = "empty";
 let lyricsSourceDuration = 0;
+let lyricsOffsetSeconds = 0;
+const LYRICS_OFFSET_KEY = "green-karaoke-lyrics-offset-v1";
 let plainLines = [];
 let mediaUrl = null;
 let animationFrame = null;
@@ -400,8 +402,21 @@ function renderLyrics() {
 click("showLyrics", () => { lyricsSourceDuration = 0; renderLyrics(); updateSyncControls(); autoLoadSyncedLyrics(); });
 
 function lyricRenderState(time=currentMusicTime()) {
-  return window.GreenLyricsEngine.activeState({lines:lyrics,mode:lyricsSyncMode},time);
+  return window.GreenLyricsEngine.activeState({lines:lyrics,mode:lyricsSyncMode},Math.max(0,time-lyricsOffsetSeconds));
 }
+function applyLyricsOffset(value, persist=false) {
+  const next=Number(value);
+  if(!Number.isFinite(next)) return;
+  lyricsOffsetSeconds=Math.max(-10,Math.min(10,next));
+  const control=$("lyricsOffset");if(control)control.value=String(lyricsOffsetSeconds);
+  const readout=$("lyricsOffsetValue");if(readout)readout.textContent=(lyricsOffsetSeconds>0?"+":"")+lyricsOffsetSeconds.toFixed(2)+" s";
+  if(persist){try{localStorage.setItem(LYRICS_OFFSET_KEY,JSON.stringify({track:trackSearchQuery().toLowerCase(),offset:lyricsOffsetSeconds}));}catch(error){}}
+  syncLyrics();
+}
+try {const saved=JSON.parse(localStorage.getItem(LYRICS_OFFSET_KEY)||"null");if(saved&&saved.track===trackSearchQuery().toLowerCase()&&Number.isFinite(saved.offset))lyricsOffsetSeconds=saved.offset;}catch(error){}
+$("lyricsOffset")?.addEventListener("input",event=>applyLyricsOffset(event.target.value,false));
+click("saveLyricsOffset",()=>{applyLyricsOffset($("lyricsOffset")?.value,true);status("syncStatus","Correzione globale salvata per questo brano su questo dispositivo.");});
+click("resetLyricsOffset",()=>{applyLyricsOffset(0,true);status("syncStatus","Offset ripristinato a zero.");});
 function syncLyrics() {
   const box=$("lyricsDisplay");
   if(!box)return;
@@ -420,7 +435,7 @@ function syncLyrics() {
   activeLyricIndex=state.lineIndex;
   updateStageLyrics(state);
   const diagnostic=$("wordSyncDiagnostic");
-  if(diagnostic){const mic=micStream?.getAudioTracks().find(t=>t.readyState==="live");const mixed=audioMixDestination?.stream?.getAudioTracks?.()||[];const tracks=recordingStream?.getTracks?.()||[];const file=recordingExportFile;diagnostic.textContent="Sorgente: "+activeMusicSource+" · tempo: "+time.toFixed(2)+" s · riga: "+(state.lineIndex+1)+" · parola: "+(state.word?.text?.trim()||"—")+" · sync: "+state.mode+" · AudioContext: "+(audioContext?.state||"non attivo")+" · mic: "+(mic?"attivo":"non attivo")+" · mixer: "+mixed.length+" tracce · recorder: "+(recorder?.state||"inattivo")+" · stream: "+tracks.length+" tracce · file: "+(file?file.size+" byte / "+file.type:"non finalizzato");}
+  if(diagnostic){const mic=micStream?.getAudioTracks().find(t=>t.readyState==="live");const mixed=audioMixDestination?.stream?.getAudioTracks?.()||[];const tracks=recordingStream?.getTracks?.()||[];const file=recordingExportFile;diagnostic.textContent="Sorgente: "+activeMusicSource+" · tempo: "+time.toFixed(2)+" s · riga: "+(state.lineIndex+1)+" · parola: "+(state.word?.text?.trim()||"—")+" · sync: "+state.mode+" · offset: "+lyricsOffsetSeconds.toFixed(2)+" s · AudioContext: "+(audioContext?.state||"non attivo")+" · mic: "+(mic?"attivo":"non attivo")+" · mixer: "+mixed.length+" tracce · recorder: "+(recorder?.state||"inattivo")+" · stream: "+tracks.length+" tracce · file: "+(file?file.size+" byte / "+file.type:"non finalizzato");}
 }
 function updateStageLyrics(state=lyricRenderState()) {
   const stage=$("stageLyrics");if(!stage)return;
@@ -1004,8 +1019,13 @@ function startRecording() {
   sessionRecorder.onerror = event => status("recordStatus","Errore registrazione: "+(event.error?.message||"sconosciuto"));
   sessionRecorder.onstop = () => {
     try {
-      const type = sessionRecorder.mimeType || sessionChunks[0]?.type || "video/mp4";
-      const blob = new Blob(sessionChunks,{type});
+      const reportedType = sessionRecorder.mimeType || sessionChunks.find(chunk=>chunk.type)?.type || "";
+      const blob = new Blob(sessionChunks,reportedType?{type:reportedType}:undefined);
+      const type = blob.type || reportedType;
+      if (!type || !/^video\/(mp4|webm|quicktime)(;|$)/i.test(type)) {
+        status("recordStatus","Formato video non verificato: non assegno un'estensione o un MIME inventato. Registrazione da ripetere con un formato supportato.");
+        return;
+      }
       if (!blob.size) {
         status("recordStatus","La registrazione è vuota. Ripeti il video.");
         return;
@@ -1027,6 +1047,10 @@ function startRecording() {
       }
       recordingUrl = sessionUrl;
       recordingExportFile = sessionFile;
+      const recordedDuration=Math.max(0,(performance.now()-recordingStartedAt)/1000);
+      const hasVideo=blob.type.startsWith("video/")&&sessionStream.getVideoTracks().length>0;
+      const hasAudio=sessionStream.getAudioTracks().length>0;
+      if(!hasVideo||!hasAudio){URL.revokeObjectURL(sessionUrl);recordingUrl=null;recordingExportFile=null;status("recordStatus","Finalizzazione rifiutata: manca una traccia video o audio nella sessione.");return;}
       const download = $("recordDownload");
       if (download) {
         download.href = sessionUrl;
@@ -1036,8 +1060,8 @@ function startRecording() {
       if ($("recordExport")) { $("recordExport").hidden = false; $("recordExport").disabled = false; }
       if ($("stageRecordExport")) { $("stageRecordExport").hidden = false; $("stageRecordExport").disabled = false; }
       status("recordStatus",sessionFile
-        ? "Registrazione pronta: premi SALVA IN FOTO e scegli «Salva video» nel menu iPhone, se disponibile."
-        : "Registrazione pronta: usa il link di download per salvare il video.");
+        ? "File finalizzato · "+type+" · "+blob.size+" byte · "+recordedDuration.toFixed(1)+" s · audio/video presenti. Premi SALVA IN FOTO; il salvataggio va confermato in Foto."
+        : "File finalizzato · "+type+" · "+blob.size+" byte · "+recordedDuration.toFixed(1)+" s. Usa il download; il salvataggio in Foto non è ancora verificato.");
     } catch (error) {
       recordingExportFile = null;
       status("recordStatus","Errore durante la finalizzazione del video: "+(error?.message||"sconosciuto"));
