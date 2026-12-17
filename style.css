@@ -71,3 +71,5 @@ body.stage-fullscreen .stage-actions{display:flex!important;position:fixed;top:e
 #stageLyrics{white-space:pre-line;display:block}
 
 .lyric-word{white-space:pre-wrap;color:#fff;transition:color .04s linear}.lyric-word.word-active{color:#25e889;font-weight:900;text-shadow:0 0 10px rgba(37,232,137,.55)}.lyric-word.word-done{color:#9ab8a8}.stage-lyric-line{line-height:1.3}.stage-lyric-word{white-space:pre-wrap;color:#fff}.stage-lyric-word.word-active{color:#25e889;text-shadow:0 0 10px rgba(37,232,137,.65)}.stage-lyric-word.word-done{color:#b2d5c4}.stage-lyric-upcoming{color:#fff;opacity:.9;font-size:.78em;margin-top:8px}
+
+.lyric-word.word-active{color:#25e889!important}.lyric-word.word-done{color:#9ab8a8!important}

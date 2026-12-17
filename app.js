@@ -420,7 +420,7 @@ function syncLyrics() {
   activeLyricIndex=state.lineIndex;
   updateStageLyrics(state);
   const diagnostic=$("wordSyncDiagnostic");
-  if(diagnostic)diagnostic.textContent="Sorgente: "+activeMusicSource+" · tempo: "+time.toFixed(2)+" s · riga: "+(state.lineIndex+1)+" · parola: "+(state.word?.text?.trim()||"—")+" · modalità: "+state.mode;
+  if(diagnostic){const mic=micStream?.getAudioTracks().find(t=>t.readyState==="live");const mixed=audioMixDestination?.stream?.getAudioTracks?.()||[];const tracks=recordingStream?.getTracks?.()||[];const file=recordingExportFile;diagnostic.textContent="Sorgente: "+activeMusicSource+" · tempo: "+time.toFixed(2)+" s · riga: "+(state.lineIndex+1)+" · parola: "+(state.word?.text?.trim()||"—")+" · sync: "+state.mode+" · AudioContext: "+(audioContext?.state||"non attivo")+" · mic: "+(mic?"attivo":"non attivo")+" · mixer: "+mixed.length+" tracce · recorder: "+(recorder?.state||"inattivo")+" · stream: "+tracks.length+" tracce · file: "+(file?file.size+" byte / "+file.type:"non finalizzato");}
 }
 function updateStageLyrics(state=lyricRenderState()) {
   const stage=$("stageLyrics");if(!stage)return;
@@ -440,7 +440,7 @@ function updateStageLyrics(state=lyricRenderState()) {
   if(next){const upcoming=document.createElement("div");upcoming.className="stage-lyric-upcoming";upcoming.textContent=next.text||"";stage.append(upcoming);}
 }
 
-window.setInterval(syncLyrics, 200);
+window.setInterval(syncLyrics, 50);
 
 ["songSearch", "lyricsSearch"].forEach(id => {
   $(id)?.addEventListener("change", () => {
