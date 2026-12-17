@@ -45,6 +45,7 @@ let recordingStartedAt = 0;
 let recordingFinalizing = false;
 let recordingUrl = null;
 let lyrics = [];
+let lyricsSyncMode = "empty";
 let lyricsSourceDuration = 0;
 let plainLines = [];
 let mediaUrl = null;
@@ -219,21 +220,11 @@ click("recognizeLink", () => {
 });
 
 function parseLrc(text) {
-  const result = [];
-  text.split(/\r?\n/).forEach(line => {
-    const tags = [...line.matchAll(/\[(\d{1,2}):(\d{2})(?:[.:](\d{1,3}))?\]/g)];
-    const cleanText = line.replace(/\[\d{1,2}:\d{2}(?:[.:]\d{1,3})?\]/g, "").trim();
-
-    tags.forEach(tag => {
-      const fraction = tag[3] || "0";
-      const decimal = Number("0." + fraction);
-      result.push({
-        time: Number(tag[1]) * 60 + Number(tag[2]) + decimal,
-        text: cleanText
-      });
-    });
-  });
-  return result.sort((a, b) => a.time - b.time);
+  const parsed = window.GreenLyricsEngine.parseEnhancedLrc(text);
+  return parsed.lines;
+}
+function parseLyricsDocument(text) {
+  return window.GreenLyricsEngine.parse(text);
 }
 
 function normalizeTrackText(text) {
@@ -360,90 +351,89 @@ function currentMusicDuration() {
 function renderLyrics() {
   const box = $("lyricsDisplay");
   if (!box) return;
-
   const raw = value("lyricsText");
-  lyrics = parseLrc(raw);
-  plainLines = lyrics.length ? [] : raw.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
-  lineTimes = [];
-  if (!lyrics.length && plainLines.length) {
-    const saved = loadSavedLineTimes();
-    if (saved && saved.length === plainLines.length) lineTimes = saved;
+  try {
+    const parsed = parseLyricsDocument(raw);
+    lyrics = parsed.lines;
+    lyricsSyncMode = parsed.mode;
+    plainLines = parsed.lines.length ? [] : raw.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+    lineTimes = [];
+    box.replaceChildren();
+    activeLyricIndex = -1;
+    if (!raw) {
+      box.textContent = "Inserisci o importa un testo.";
+      status("karaokeStatus", "Testo non inserito.");
+      return;
+    }
+    if (!lyrics.length && plainLines.length) {
+      plainLines.forEach((line,index) => { const row=document.createElement("div");row.dataset.index=String(index);row.textContent=line;box.append(row); });
+    } else {
+      lyrics.forEach((line,index) => {
+        const row=document.createElement("div");row.className="lyric-line";row.dataset.index=String(index);
+        if (line.words?.length) line.words.forEach((word,wordIndex)=>{
+          const span=document.createElement("span");span.className="lyric-word";span.dataset.wordIndex=String(wordIndex);span.textContent=word.text;row.append(span);
+        });
+        else row.textContent=line.text||"…";
+        box.append(row);
+      });
+    }
+    const timedWords=lyrics.reduce((n,line)=>n+(line.words?.length||0),0);
+    status("karaokeStatus",timedWords
+      ? "Sincronizzazione parola per parola caricata ("+timedWords+" parole temporizzate)."
+      : lyrics.length
+        ? "LRC caricato: sincronizzazione soltanto per riga. Non è word-sync."
+        : "Testo semplice: nessuna sincronizzazione temporale disponibile.");
+    syncLyrics();
+    updateSyncControls();
+  } catch(error) {
+    lyrics=[];lyricsSyncMode="invalid";box.textContent="Formato testo non valido: "+error.message;
+    status("karaokeStatus","Importazione non riuscita: "+error.message);
   }
-  box.replaceChildren();
-  activeLyricIndex = -1;
-
-  if (!raw) {
-    box.textContent = "Bitte zuerst einen Liedtext eingeben.";
-    status("karaokeStatus", "Bitte Liedtext einfügen.");
-    return;
-  }
-
-  const rows = lyrics.length ? lyrics.map(line => line.text || "…") : plainLines;
-  rows.forEach((line, index) => {
-    const row = document.createElement("div");
-    row.dataset.index = String(index);
-    row.textContent = line;
-    box.append(row);
-  });
-
-  status("karaokeStatus", lyrics.length
-    ? "LRC-Text geladen. Zeilengenaue Synchronisierung aktiv."
-    : lineTimes.length
-      ? "Gespeicherte Zeilen-Synchronisierung geladen."
-      : "Text geladen. Für die genaue Synchronisierung bitte einmal die Zeilenzeiten einlernen.");
-  syncLyrics();
-  updateSyncControls();
 }
 
 click("showLyrics", () => { lyricsSourceDuration = 0; renderLyrics(); updateSyncControls(); autoLoadSyncedLyrics(); });
 
-function syncLyrics() {
-  const total = lyrics.length || plainLines.length;
-  if (!total) return;
-
-  // La frase seguente appare 0,8 secondi prima, senza anticipare il verde.
-  const time = currentMusicTime();
-  const anticipation = 0.8;
-  let index = -1;
-  let times = [];
-
-  if (lyrics.length) {
-    times = lyrics.map(line => line.time);
-  } else if (plainLines.length && lineTimes.length === plainLines.length) {
-    times = [...lineTimes];
-  } else if (plainLines.length) {
-    const duration = currentMusicDuration();
-    const secondsPerLine = duration > 0 ? duration / plainLines.length : 4;
-    times = plainLines.map((_, i) => i * Math.max(secondsPerLine, 1));
-  }
-
-  for (let i = 0; i < times.length; i++) {
-    if (times[i] <= time) index = i;
-    else break;
-  }
-
-  const nextIndex = index + 1;
-  const nextIsUpcoming = nextIndex < total &&
-    times[nextIndex] > time &&
-    times[nextIndex] - time <= anticipation;
-
-  const box = $("lyricsDisplay");
-  if (!box) return;
-
-  if (index !== activeLyricIndex) activeLyricIndex = index;
-  box.querySelectorAll("[data-index]").forEach((row, i) => {
-    row.classList.toggle("active", i === index);
-    row.classList.toggle("upcoming", i === nextIndex && nextIsUpcoming);
-  });
-
-  // Il canvas registrato riceve le stesse due frasi: corrente verde,
-  // successiva bianca. Il timestamp musicale continua a decidere il verde.
-  const rows = box.querySelectorAll("[data-index]");
-  const activeText = index >= 0 ? rows[index]?.textContent || "" : "";
-  const upcomingText = nextIsUpcoming ? rows[nextIndex]?.textContent || "" : "";
-  const stageLine = $("stageLyrics");
-  if (stageLine) stageLine.textContent = [activeText, upcomingText].filter(Boolean).join("\n");
+function lyricRenderState(time=currentMusicTime()) {
+  return window.GreenLyricsEngine.activeState({lines:lyrics,mode:lyricsSyncMode},time);
 }
+function syncLyrics() {
+  const box=$("lyricsDisplay");
+  if(!box)return;
+  const time=currentMusicTime();
+  const state=lyricRenderState(time);
+  const rows=box.querySelectorAll("[data-index]");
+  rows.forEach((row,i)=>{
+    row.classList.toggle("active",i===state.lineIndex);
+    row.querySelectorAll("[data-word-index]").forEach((span,j)=>{
+      const active=i===state.lineIndex&&j===state.wordIndex;
+      const done=i===state.lineIndex&&state.wordIndex>=0&&j<state.wordIndex;
+      span.classList.toggle("word-active",active);
+      span.classList.toggle("word-done",done);
+    });
+  });
+  activeLyricIndex=state.lineIndex;
+  updateStageLyrics(state);
+  const diagnostic=$("wordSyncDiagnostic");
+  if(diagnostic)diagnostic.textContent="Sorgente: "+activeMusicSource+" · tempo: "+time.toFixed(2)+" s · riga: "+(state.lineIndex+1)+" · parola: "+(state.word?.text?.trim()||"—")+" · modalità: "+state.mode;
+}
+function updateStageLyrics(state=lyricRenderState()) {
+  const stage=$("stageLyrics");if(!stage)return;
+  stage.replaceChildren();
+  const line=lyrics[state.lineIndex];
+  if(!line)return;
+  const row=document.createElement("div");row.className="stage-lyric-line";
+  if(line.words?.length){
+    line.words.forEach((word,index)=>{
+      const span=document.createElement("span");
+      span.className="stage-lyric-word "+(index===state.wordIndex?"word-active":index<state.wordIndex?"word-done":"");
+      span.textContent=word.text;row.append(span);
+    });
+  }else row.textContent=line.text||"";
+  stage.append(row);
+  const next=lyrics[state.lineIndex+1];
+  if(next){const upcoming=document.createElement("div");upcoming.className="stage-lyric-upcoming";upcoming.textContent=next.text||"";stage.append(upcoming);}
+}
+
 window.setInterval(syncLyrics, 200);
 
 ["songSearch", "lyricsSearch"].forEach(id => {
@@ -586,52 +576,24 @@ function drawPortraitCover(ctx,source,w,h,mirror=true) {
   ctx.restore();
 }
 function drawStageLyrics(ctx,w,h) {
-  const text = $("stageLyrics")?.textContent || "";
-  if (!text.trim()) return;
-  const boxWidth = w * 0.90;
-  const left = w * 0.05;
-  const fontSize = Math.round(w * 0.042);
-  const lineHeight = Math.round(fontSize * 1.22);
-  const paddingX = Math.round(w * 0.025);
-  const paddingY = Math.round(h * 0.012);
-  const maxTextWidth = boxWidth - paddingX * 2;
-  ctx.save();
-  ctx.font = "850 " + fontSize + "px system-ui, -apple-system, sans-serif";
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-
-  const wrapped = [];
-  text.split(/\n/).slice(0, 2).forEach((phrase, phraseIndex) => {
-    let line = "";
-    const phraseLines = [];
-    for (const word of phrase.trim().split(/\s+/).filter(Boolean)) {
-      const candidate = line ? line + " " + word : word;
-      if (line && ctx.measureText(candidate).width > maxTextWidth) {
-        phraseLines.push(line);
-        line = word;
-      } else line = candidate;
-    }
-    if (line) phraseLines.push(line);
-    phraseLines.forEach(item => wrapped.push({text:item,active:phraseIndex===0}));
-  });
-
-  const visibleLines = wrapped.slice(0, 4);
-  const boxHeight = visibleLines.length * lineHeight + paddingY * 2;
-  const top = h * 0.95 - boxHeight;
-  const radius = Math.round(w * 0.018);
-  ctx.fillStyle = "rgba(0,0,0,0.52)";
-  ctx.beginPath();
-  if (typeof ctx.roundRect === "function") ctx.roundRect(left, top, boxWidth, boxHeight, radius);
-  else ctx.rect(left, top, boxWidth, boxHeight);
-  ctx.fill();
-  ctx.shadowColor = "#000000";
-  ctx.shadowBlur = 5;
-  visibleLines.forEach((item,index) => {
-    ctx.fillStyle = item.active ? "#25cf83" : "#ffffff";
-    ctx.fillText(item.text,w/2,top+paddingY+lineHeight*(index+0.5),maxTextWidth);
-  });
+  const state=lyricRenderState();
+  const line=lyrics[state.lineIndex];
+  if(!line)return;
+  const fontSize=Math.round(w*0.042),lineHeight=Math.round(fontSize*1.35),maxWidth=w*0.86;
+  ctx.save();ctx.font="850 "+fontSize+"px system-ui, -apple-system, sans-serif";ctx.textBaseline="middle";ctx.textAlign="left";
+  const tokens=line.words?.length?line.words:window.GreenLyricsEngine.tokenize(line.text||"").map(text=>({text}));
+  const measured=tokens.map((word,index)=>({text:word.text,color:line.words?.length?(index===state.wordIndex?"#25e889":index<state.wordIndex?"#b7d8c8":"#ffffff"):"#ffffff"}));
+  const rows=[];let row=[],width=0;
+  measured.forEach(item=>{const tw=ctx.measureText(item.text).width;if(width+tw>maxWidth&&row.length){rows.push(row);row=[];width=0;}row.push({...item,width:tw});width+=tw;});
+  if(row.length)rows.push(row);
+  const lineCount=Math.min(rows.length,3),boxHeight=lineCount*lineHeight+Math.round(h*.025),top=h*.95-boxHeight;
+  ctx.fillStyle="rgba(0,0,0,.58)";ctx.fillRect(w*.05,top,w*.9,boxHeight);
+  rows.slice(0,3).forEach((items,ri)=>{let x=w*.07;const y=top+lineHeight*(ri+.5)+Math.round(h*.012);items.forEach(item=>{ctx.fillStyle=item.color;ctx.fillText(item.text,x,y);x+=item.width;});});
+  const upcoming=lyrics[state.lineIndex+1];
+  if(upcoming){ctx.font="700 "+Math.round(fontSize*.72)+"px system-ui, -apple-system, sans-serif";ctx.fillStyle="#fff";ctx.textAlign="center";ctx.fillText(upcoming.text||"",w/2,top-Math.round(fontSize*.7),maxWidth);}
   ctx.restore();
 }
+
 function renderCompositedFrame(now) {
   const canvas=$("karaokeCanvas"),bg=$("tropicalStageCanvas"),preview=$("cameraPreview");
   if(!canvas||!preview||!cameraStream)return;
