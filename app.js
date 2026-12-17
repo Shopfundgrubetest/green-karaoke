@@ -472,6 +472,8 @@ function updateStageLyrics(state=lyricRenderState(),states=window.GreenLyricsEng
   else row.textContent=line.text||"";
   stage.append(row);
  });
+ const last=states[states.length-1],upcoming=last?lyrics.slice(last.lineIndex+1).find(line=>line.time>currentMusicTime()-lyricsOffsetSeconds):null;
+ if(upcoming){const next=document.createElement("div");next.className="stage-lyric-upcoming";next.textContent=upcoming.text||"";stage.append(next);}
 }
 
 window.setInterval(syncLyrics, 50);
@@ -630,6 +632,8 @@ function drawStageLyrics(ctx,w,h) {
  const visible=allRows.slice(-4),boxHeight=visible.length*lineHeight+Math.round(h*.025),top=h*.95-boxHeight;
  ctx.fillStyle="rgba(0,0,0,.62)";ctx.fillRect(w*.05,top,w*.9,boxHeight);
  visible.forEach((items,ri)=>{let x=w*.07;const y=top+lineHeight*(ri+.5)+Math.round(h*.012);items.forEach(item=>{ctx.fillStyle=item.color;ctx.fillText(item.text,x,y);x+=item.width;});});
+ const last=states[states.length-1],upcoming=last?lyrics.slice(last.lineIndex+1).find(line=>line.time>time):null;
+ if(upcoming){ctx.font="700 "+Math.round(fontSize*.68)+"px system-ui, -apple-system, sans-serif";ctx.fillStyle="#ffffff";ctx.textAlign="center";ctx.fillText(upcoming.text||"",w/2,top-Math.round(fontSize*.65),maxWidth);}
  ctx.restore();
 }
 
