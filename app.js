@@ -45,6 +45,8 @@ let recordingStartedAt = 0;
 let recordingFinalizing = false;
 let recordingUrl = null;
 let lyrics = [];
+let manualWordEdits = {};
+let manualWordUndo = [];
 let lyricsSyncMode = "empty";
 let lyricsSourceDuration = 0;
 let lyricsOffsetSeconds = 0;
@@ -362,8 +364,9 @@ function renderLyrics() {
   const raw = value("lyricsText");
   try {
     const parsed = parseLyricsDocument(raw);
-    lyrics = parsed.lines;
+    lyrics = parsed.lines.map(line=>({...line,words:(line.words||[]).map(word=>({...word}))}));
     lyricsSyncMode = parsed.mode;
+    loadManualWordEdits();
     plainLines = parsed.lines.length ? [] : raw.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
     lineTimes = [];
     box.replaceChildren();
@@ -392,6 +395,7 @@ function renderLyrics() {
         ? "LRC caricato: sincronizzazione soltanto per riga. Non è word-sync."
         : "Testo semplice: nessuna sincronizzazione temporale disponibile.");
     syncLyrics();
+    updateWordEditor();
     updateSyncControls();
   } catch(error) {
     lyrics=[];lyricsSyncMode="invalid";box.textContent="Formato testo non valido: "+error.message;
@@ -400,6 +404,17 @@ function renderLyrics() {
 }
 
 click("showLyrics", () => { lyricsSourceDuration = 0; renderLyrics(); updateSyncControls(); autoLoadSyncedLyrics(); });
+
+
+const wordEditKey=()=>"green-karaoke-word-edits:"+(songSyncKey()||"default");
+function loadManualWordEdits(){manualWordEdits={};try{const saved=JSON.parse(localStorage.getItem(wordEditKey())||"{}");if(saved&&typeof saved==="object"&&!Array.isArray(saved))manualWordEdits=saved;}catch(error){manualWordEdits={};}Object.entries(manualWordEdits).forEach(([key,edit])=>{const [li,wi]=key.split(":").map(Number),word=lyrics[li]?.words?.[wi];if(!word||!edit||!Number.isFinite(edit.start))return;word.start=edit.start;word.end=Number.isFinite(edit.end)?edit.end:null;});}
+function selectedWordRef(){const raw=$("wordEditSelect")?.value||"",[lineIndex,wordIndex]=raw.split(":").map(Number);return Number.isInteger(lineIndex)&&Number.isInteger(wordIndex)&&lyrics[lineIndex]?.words?.[wordIndex]?{word:lyrics[lineIndex].words[wordIndex],key:lineIndex+":"+wordIndex}:null;}
+function updateWordEditor(){const select=$("wordEditSelect");if(!select)return;const previous=select.value;select.replaceChildren();lyrics.forEach((line,li)=>(line.words||[]).forEach((word,wi)=>{const o=document.createElement("option");o.value=li+":"+wi;o.textContent="Riga "+(li+1)+" · "+word.text.trim()+" · "+word.start.toFixed(2)+" s";select.append(o);}));if(previous&&[...select.options].some(o=>o.value===previous))select.value=previous;showSelectedWordTimes();const empty=!select.options.length;select.disabled=empty;["wordEditStart","wordEditEnd","wordEditApply","wordEditUndo","wordEditReset"].forEach(id=>{if($(id))$(id).disabled=empty||(id==="wordEditUndo"&&!manualWordUndo.length);});}
+function showSelectedWordTimes(){const r=selectedWordRef();if(!r)return;$("wordEditStart").value=r.word.start.toFixed(3);$("wordEditEnd").value=Number.isFinite(r.word.end)?r.word.end.toFixed(3):"";}
+$("wordEditSelect")?.addEventListener("change",showSelectedWordTimes);
+click("wordEditApply",()=>{const r=selectedWordRef();if(!r)return;const start=Number($("wordEditStart").value),raw=$("wordEditEnd").value.trim(),end=raw===""?null:Number(raw);if(!Number.isFinite(start)||start<0||(end!==null&&(!Number.isFinite(end)||end<start))){status("wordEditStatus","Intervallo non valido: inizio ≥ 0 e fine vuota oppure ≥ inizio.");return;}manualWordUndo.push(JSON.stringify(manualWordEdits));manualWordEdits[r.key]={start,end};r.word.start=start;r.word.end=end;try{localStorage.setItem(wordEditKey(),JSON.stringify(manualWordEdits));}catch(error){status("wordEditStatus","Memoria locale non disponibile: modifica valida solo in questa sessione.");}updateWordEditor();syncLyrics();status("wordEditStatus","Correzione salvata separatamente dal testo importato.");});
+click("wordEditUndo",()=>{if(!manualWordUndo.length)return;manualWordEdits=JSON.parse(manualWordUndo.pop()||"{}");try{localStorage.setItem(wordEditKey(),JSON.stringify(manualWordEdits));}catch(error){}renderLyrics();status("wordEditStatus","Ultima correzione annullata.");});
+click("wordEditReset",()=>{manualWordEdits={};manualWordUndo=[];try{localStorage.removeItem(wordEditKey());}catch(error){}renderLyrics();status("wordEditStatus","Correzioni azzerate: ripristinati i timestamp importati.");});
 
 function lyricRenderState(time=currentMusicTime()) {
   return window.GreenLyricsEngine.activeState({lines:lyrics,mode:lyricsSyncMode},Math.max(0,time-lyricsOffsetSeconds));
