@@ -3,7 +3,7 @@
 "use strict";
 
 /*
- * GREEN KARAOKE – Test 0.6.9
+ * GREEN KARAOKE – Test 0.6.17
  * Kamera + Mikrofon + Liedtext-Overlay + Aufnahme.
  * YouTube-Audio wird nicht direkt abgegriffen: Das Mikrofon nimmt den
  * Ton auf, der aus dem iPhone-Lautsprecher kommt.
@@ -627,7 +627,7 @@ function renderCompositedFrame(now) {
   if(backgroundEnabled){
     const recordingActive = !!(recorder && recorder.state === "recording");
     const elapsed = recordingActive && recordingStartedAt ? (now-recordingStartedAt)/1000 : (now-backgroundSceneStart)/1000;
-    const next = Math.floor(elapsed/(recordingActive ? 3 : 18))%tropicalScenes.length;
+    const next = Math.floor(elapsed/18)%tropicalScenes.length;
     if(next!==backgroundSceneIndex){backgroundSceneIndex=next;status("backgroundStatus","Scena "+(next+1)+" di "+tropicalScenes.length+" – il tramonto tropicale cambia automaticamente.");}
     // Lo sfondo viene disegnato direttamente nel canvas acquisito da MediaRecorder.
     drawTropicalScene(ctx,w,h,now,backgroundSceneIndex);
@@ -710,7 +710,7 @@ async function prepareTropicalBackground() {
   }
   if(!personCanvas){personCanvas=document.createElement("canvas");personCanvas.width=720;personCanvas.height=1280;personContext=personCanvas.getContext("2d");}
   backgroundSceneStart=performance.now();backgroundSceneIndex=0;
-  status("backgroundStatus","Ritaglio persona pronto. Cinque scene tropicali animate si alterneranno ogni 18 secondi in anteprima e ogni 3 secondi durante la registrazione.");
+  status("backgroundStatus","Ritaglio persona pronto. Cinque scene tropicali animate si alternano ogni 18 secondi, anche durante la registrazione.");
 }
 $("tropicalBackground")?.addEventListener("change",async event=>{
   backgroundEnabled=event.target.checked;
