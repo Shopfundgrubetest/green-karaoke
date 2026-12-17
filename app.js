@@ -3,7 +3,7 @@
 "use strict";
 
 /*
- * GREEN KARAOKE – Test 0.6.17
+ * GREEN KARAOKE – Update 0.6.19
  * Kamera + Mikrofon + Liedtext-Overlay + Aufnahme.
  * YouTube-Audio wird nicht direkt abgegriffen: Das Mikrofon nimmt den
  * Ton auf, der aus dem iPhone-Lautsprecher kommt.
@@ -24,6 +24,13 @@ const navigate = url => { window.location.href = url; };
 let yt = null;
 let ytReady = false;
 let videoId = null;
+let activeMusicSource = "none";
+let audioContext = null;
+let audioMixDestination = null;
+let musicGainNode = null;
+let microphoneGainNode = null;
+let microphoneSourceNode = null;
+const mediaElementSources = new WeakMap();
 let cameraStream = null;
 let micStream = null;
 let recorder = null;
@@ -151,6 +158,7 @@ function createYouTubePlayer(id) {
 }
 
 function loadYouTube(id) {
+  activeMusicSource = "youtube";
   videoId = id;
   status("karaokeStatus", "YouTube-Player wird geladen …");
 
@@ -321,28 +329,30 @@ async function autoLoadSyncedLyrics() {
     autoSyncLookupInProgress = false;
   }
 }
+function currentMusicElement() {
+  if (activeMusicSource === "audio") return $("audioPlayer");
+  if (activeMusicSource === "video") return $("videoPlayer");
+  return null;
+}
+
 function currentMusicTime() {
-  if (ytReady && yt?.getCurrentTime) {
-    try { return yt.getCurrentTime() || 0; } catch (error) {}
+  const element = currentMusicElement();
+  if (element && !element.hidden) return Number.isFinite(element.currentTime) ? element.currentTime : 0;
+  if (activeMusicSource === "youtube" && ytReady && yt?.getCurrentTime) {
+    try { return Number(yt.getCurrentTime()) || 0; } catch (error) {}
   }
-  const audio = $("audioPlayer");
-  const video = $("videoPlayer");
-  if (audio && !audio.hidden) return audio.currentTime || 0;
-  if (video && !video.hidden) return video.currentTime || 0;
   return 0;
 }
 
 function currentMusicDuration() {
-  if (ytReady && yt?.getDuration) {
+  const element = currentMusicElement();
+  if (element && !element.hidden) return Number.isFinite(element.duration) && element.duration > 0 ? element.duration : 0;
+  if (activeMusicSource === "youtube" && ytReady && yt?.getDuration) {
     try {
       const duration = yt.getDuration();
       if (Number.isFinite(duration) && duration > 0) return duration;
     } catch (error) {}
   }
-  const audio = $("audioPlayer");
-  const video = $("videoPlayer");
-  if (audio && !audio.hidden && Number.isFinite(audio.duration) && audio.duration > 0) return audio.duration;
-  if (video && !video.hidden && Number.isFinite(video.duration) && video.duration > 0) return video.duration;
   return 0;
 }
 
@@ -457,6 +467,7 @@ $("lyricsInput")?.addEventListener("change", async event => {
 });
 
 function clearMedia() {
+  if (activeMusicSource === "audio" || activeMusicSource === "video") activeMusicSource = ytReady ? "youtube" : "none";
   if (mediaUrl) URL.revokeObjectURL(mediaUrl);
   mediaUrl = null;
 
@@ -478,6 +489,7 @@ function clearMedia() {
 function loadLocalMedia(file, isVideo) {
   if (!file) return;
   clearMedia();
+  activeMusicSource = isVideo ? "video" : "audio";
   mediaUrl = URL.createObjectURL(file);
 
   const player = $(isVideo ? "videoPlayer" : "audioPlayer");
@@ -865,18 +877,13 @@ click("syncSave", () => {
 });
 
 function startMusic() {
-  const audio = $("audioPlayer");
-  const video = $("videoPlayer");
-
-  if (audio && !audio.hidden && audio.src) {
-    audio.play();
+  const element = currentMusicElement();
+  if (element && !element.hidden && element.src) {
+    const playPromise = element.play();
+    if (playPromise?.catch) playPromise.catch(error => status("karaokeStatus", "Impossibile avviare il file musicale: " + error.message));
     return true;
   }
-  if (video && !video.hidden && video.src) {
-    video.play();
-    return true;
-  }
-  if (ytReady && yt) {
+  if (activeMusicSource === "youtube" && ytReady && yt) {
     yt.playVideo();
     return true;
   }
@@ -884,9 +891,46 @@ function startMusic() {
 }
 
 function pauseMusic() {
-  $("audioPlayer")?.pause();
-  $("videoPlayer")?.pause();
-  if (ytReady && yt) yt.pauseVideo();
+  const element = currentMusicElement();
+  if (element) element.pause();
+  if (activeMusicSource === "youtube" && ytReady && yt) yt.pauseVideo();
+}
+
+async function prepareLocalAudioMixer() {
+  const element = currentMusicElement();
+  if (!element) return null;
+  const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+  if (!AudioContextClass || !AudioContextClass.prototype.createMediaStreamDestination) {
+    throw new Error("Il mixer audio digitale non è disponibile in questo Safari.");
+  }
+  if (!audioContext || audioContext.state === "closed") {
+    audioContext = new AudioContextClass({latencyHint:"interactive"});
+    audioMixDestination = audioContext.createMediaStreamDestination();
+    musicGainNode = audioContext.createGain();
+    microphoneGainNode = audioContext.createGain();
+    musicGainNode.gain.value = 0.85;
+    microphoneGainNode.gain.value = 1;
+    musicGainNode.connect(audioMixDestination);
+    microphoneGainNode.connect(audioMixDestination);
+    musicGainNode.connect(audioContext.destination);
+    microphoneGainNode.connect(audioContext.destination);
+  }
+  if (audioContext.state === "suspended") await audioContext.resume();
+  let mediaSource = mediaElementSources.get(element);
+  if (!mediaSource) {
+    mediaSource = audioContext.createMediaElementSource(element);
+    mediaElementSources.set(element, mediaSource);
+    mediaSource.connect(musicGainNode);
+  }
+  const micTrack = micStream?.getAudioTracks().find(track => track.readyState === "live" && track.enabled);
+  if (!micTrack) throw new Error("Traccia microfono non disponibile per il mixer.");
+  if (!microphoneSourceNode) {
+    microphoneSourceNode = audioContext.createMediaStreamSource(new MediaStream([micTrack]));
+    microphoneSourceNode.connect(microphoneGainNode);
+  }
+  const mixedTracks = audioMixDestination?.stream.getAudioTracks().filter(track => track.readyState === "live" && track.enabled) || [];
+  if (!mixedTracks.length) throw new Error("Il mixer non ha prodotto una traccia audio registrabile.");
+  return mixedTracks;
 }
 
 function stopRecorder() {
@@ -941,8 +985,11 @@ function makeRecordingStream() {
   const canvas = $("karaokeCanvas");
   if (!canvas?.captureStream) throw new Error("Canvas-Aufnahme wird von diesem Browser nicht unterstützt.");
   if (!cameraStream) throw new Error("Bitte zuerst die Frontkamera starten.");
-  const audioTracks = micStream?.getAudioTracks().filter(track => track.readyState === "live" && track.enabled) || [];
-  if (!audioTracks.length) throw new Error("Mikrofonspur fehlt. Bitte Aufnahme erneut starten und Mikrofon erlauben.");
+  const directMicTracks = micStream?.getAudioTracks().filter(track => track.readyState === "live" && track.enabled) || [];
+  const audioTracks = activeMusicSource === "audio" || activeMusicSource === "video"
+    ? (audioMixDestination?.stream.getAudioTracks().filter(track => track.readyState === "live" && track.enabled) || [])
+    : directMicTracks;
+  if (!audioTracks.length) throw new Error("La traccia audio finale del mixer/microfono manca.");
 
   const canvasStream = canvas.captureStream(30);
   const videoTracks = canvasStream.getVideoTracks();
@@ -1056,7 +1103,7 @@ async function focusLyricsForSinging() {
   window.setTimeout(() => lyricsBox.classList.remove("singing-focus"), 1800);
 }
 
-function startKaraokeRecording() {
+async function startKaraokeRecording() {
   if (isStarting) return;
   isStarting = true;
 
@@ -1069,6 +1116,7 @@ function startKaraokeRecording() {
     if (!micStream?.getAudioTracks().some(track => track.readyState === "live" && track.enabled)) {
       throw new Error("Bitte zuerst Frontkamera starten und den Mikrofonzugriff erlauben.");
     }
+    if (activeMusicSource === "audio" || activeMusicSource === "video") await prepareLocalAudioMixer();
     if (ytReady) focusLyricsForSinging();
     startRecording();
     if (!startMusic()) {
@@ -1090,11 +1138,12 @@ function startKaraokeRecording() {
 }
 
 click("karaokeStart", startKaraokeRecording);
-click("recordStart", () => {
+click("recordStart", async () => {
   try {
     if (!micStream?.getAudioTracks().some(track => track.readyState === "live" && track.enabled)) {
       throw new Error("Bitte zuerst Frontkamera starten und den Mikrofonzugriff erlauben.");
     }
+    if (activeMusicSource === "audio" || activeMusicSource === "video") await prepareLocalAudioMixer();
     if (ytReady) focusLyricsForSinging();
     startRecording();
     if (!startMusic()) status("karaokeStatus", "Aufnahme läuft. Musik noch nicht gestartet.");
