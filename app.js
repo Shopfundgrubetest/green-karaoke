@@ -302,7 +302,7 @@ async function autoLoadSyncedLyrics() {
       const overlap = tokens.length ? tokens.filter(token => combined.includes(token)).length / tokens.length : 0;
       const durationDifference = targetDuration > 0 && Number.isFinite(item.duration)
         ? Math.abs(item.duration - targetDuration) : 0;
-      return { item, score: overlap + (durationDifference === 0 ? 0.35 : 0) };
+      return { item, score: overlap + (durationDifference === 0 ? 0.35 : 0) + (item.hasWordSync === true ? 1 : 0) };
     }).sort((x, y) => y.score - x.score);
 
     if (!candidates.length || (!isRossettoKaraoke && candidates[0].score < 0.25)) {

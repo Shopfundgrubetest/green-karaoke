@@ -37,7 +37,7 @@ function parseLyricsfile(source){
  const normalized=items.map((line,idx)=>{if(typeof line.text!=="string"||!Number.isInteger(line.start_ms)||line.start_ms<0)throw Error("Riga Lyricsfile non valida: "+(idx+1));
   const words=(line.words||[]).map((w,j)=>{if(typeof w.text!=="string"||!Number.isInteger(w.start_ms)||w.start_ms<0)throw Error("Parola non valida nella riga "+(idx+1));return {text:w.text,start:w.start_ms/1000,end:Number.isInteger(w.end_ms)?w.end_ms/1000:null};}).sort((a,b)=>a.start-b.start);
   return {time:line.start_ms/1000,end:Number.isInteger(line.end_ms)?line.end_ms/1000:null,text:line.text,words};}).sort((a,b)=>a.time-b.time);
- normalized.forEach((line,i)=>line.words.forEach((w,j)=>{if(w.end===null)w.end=line.words[j+1]?.start??line.end??normalized[i+1]?.time??w.start+0.6;if(w.end<w.start)throw Error("Intervallo parola non valido nella riga "+(i+1));}));
+ normalized.forEach((line,i)=>line.words.forEach((w,j)=>{if(w.end===null)w.end=line.words[j+1]?.start??line.end??normalized[i+1]?.time??null;if(w.end!==null&&w.end<w.start)throw Error("Intervallo parola non valido nella riga "+(i+1));}));
  return {meta,lines:normalized,mode:normalized.some(x=>x.words.length)?"word":normalized.length?"line":meta.plain?"plain":"empty"};
 }
 function parse(source){const raw=String(source||"").trim();if(!raw)return {meta:{},lines:[],mode:"empty"};if(/^\s*version:\s*['"]?1\.0/.test(raw))return parseLyricsfile(raw);return parseEnhancedLrc(raw);}
