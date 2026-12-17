@@ -970,8 +970,8 @@ function startRecording() {
   recordingUrl = null;
   const oldDownload = $("recordDownload");
   if (oldDownload) { oldDownload.removeAttribute("href"); oldDownload.hidden = true; }
-  if ($("recordExport")) $("recordExport").hidden = true;
-  if ($("stageRecordExport")) $("stageRecordExport").hidden = true;
+  if ($("recordExport")) { $("recordExport").hidden = false; $("recordExport").disabled = true; }
+  if ($("stageRecordExport")) { $("stageRecordExport").hidden = false; $("stageRecordExport").disabled = true; }
 
   const sessionStream = makeRecordingStream();
   recordingStream = sessionStream;
@@ -1016,8 +1016,8 @@ function startRecording() {
         download.download = sessionFileName;
         download.hidden = false;
       }
-      if ($("recordExport")) $("recordExport").hidden = false;
-      if ($("stageRecordExport")) $("stageRecordExport").hidden = false;
+      if ($("recordExport")) { $("recordExport").hidden = false; $("recordExport").disabled = false; }
+      if ($("stageRecordExport")) { $("stageRecordExport").hidden = false; $("stageRecordExport").disabled = false; }
       status("recordStatus",sessionFile
         ? "Registrazione pronta: premi SALVA IN FOTO e scegli «Salva video» nel menu iPhone, se disponibile."
         : "Registrazione pronta: usa il link di download per salvare il video.");
