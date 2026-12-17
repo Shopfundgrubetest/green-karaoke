@@ -413,7 +413,8 @@ function applyLyricsOffset(value, persist=false) {
   if(persist){try{localStorage.setItem(LYRICS_OFFSET_KEY,JSON.stringify({track:trackSearchQuery().toLowerCase(),offset:lyricsOffsetSeconds}));}catch(error){}}
   syncLyrics();
 }
-try {const saved=JSON.parse(localStorage.getItem(LYRICS_OFFSET_KEY)||"null");if(saved&&saved.track===trackSearchQuery().toLowerCase()&&Number.isFinite(saved.offset))lyricsOffsetSeconds=saved.offset;}catch(error){}
+function restoreLyricsOffsetForTrack(){try{const saved=JSON.parse(localStorage.getItem(LYRICS_OFFSET_KEY)||"null");const match=!!(saved&&saved.track===trackSearchQuery().toLowerCase()&&Number.isFinite(saved.offset));applyLyricsOffset(match?saved.offset:0,false);}catch(error){applyLyricsOffset(0,false);}}
+restoreLyricsOffsetForTrack();
 $("lyricsOffset")?.addEventListener("input",event=>applyLyricsOffset(event.target.value,false));
 click("saveLyricsOffset",()=>{applyLyricsOffset($("lyricsOffset")?.value,true);status("syncStatus","Correzione globale salvata per questo brano su questo dispositivo.");});
 click("resetLyricsOffset",()=>{applyLyricsOffset(0,true);status("syncStatus","Offset ripristinato a zero.");});
@@ -459,6 +460,7 @@ window.setInterval(syncLyrics, 50);
 
 ["songSearch", "lyricsSearch"].forEach(id => {
   $(id)?.addEventListener("change", () => {
+    restoreLyricsOffsetForTrack();
     autoSyncedTrackKey = "";
     if (ytReady || currentMusicDuration() > 0) autoLoadSyncedLyrics();
   });
