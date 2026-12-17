@@ -30,6 +30,7 @@ let audioMixDestination = null;
 let musicGainNode = null;
 let microphoneGainNode = null;
 let microphoneSourceNode = null;
+let microphoneSourceTrackId = null;
 const mediaElementSources = new WeakMap();
 let cameraStream = null;
 let micStream = null;
@@ -913,7 +914,6 @@ async function prepareLocalAudioMixer() {
     musicGainNode.connect(audioMixDestination);
     microphoneGainNode.connect(audioMixDestination);
     musicGainNode.connect(audioContext.destination);
-    microphoneGainNode.connect(audioContext.destination);
   }
   if (audioContext.state === "suspended") await audioContext.resume();
   let mediaSource = mediaElementSources.get(element);
@@ -924,8 +924,10 @@ async function prepareLocalAudioMixer() {
   }
   const micTrack = micStream?.getAudioTracks().find(track => track.readyState === "live" && track.enabled);
   if (!micTrack) throw new Error("Traccia microfono non disponibile per il mixer.");
-  if (!microphoneSourceNode) {
+  if (!microphoneSourceNode || microphoneSourceTrackId !== micTrack.id) {
+    if (microphoneSourceNode) microphoneSourceNode.disconnect();
     microphoneSourceNode = audioContext.createMediaStreamSource(new MediaStream([micTrack]));
+    microphoneSourceTrackId = micTrack.id;
     microphoneSourceNode.connect(microphoneGainNode);
   }
   const mixedTracks = audioMixDestination?.stream.getAudioTracks().filter(track => track.readyState === "live" && track.enabled) || [];
