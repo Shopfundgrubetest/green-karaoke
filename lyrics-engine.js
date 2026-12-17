@@ -41,6 +41,19 @@ function parseLyricsfile(source){
  return {meta,lines:normalized,mode:normalized.some(x=>x.words.length)?"word":normalized.length?"line":meta.plain?"plain":"empty"};
 }
 function parse(source){const raw=String(source||"").trim();if(!raw)return {meta:{},lines:[],mode:"empty"};if(/^\s*version:\s*['"]?1\.0/.test(raw))return parseLyricsfile(raw);return parseEnhancedLrc(raw);}
-function activeState(doc,time){let lineIndex=-1,wordIndex=-1;for(let i=0;i<doc.lines.length;i++){const line=doc.lines[i];if(line.time<=time)lineIndex=i;else break;}const line=doc.lines[lineIndex];if(line?.words?.length){for(let i=0;i<line.words.length;i++){const w=line.words[i];if(Number.isFinite(w.end)&&w.start<=time&&time<w.end)wordIndex=i;}}return {lineIndex,wordIndex,mode:doc.mode,word:wordIndex>=0?line.words[wordIndex]:null};}
-return {stamp,parseEnhancedLrc,parseLyricsfile,parse,activeState,tokenize};
+function activeStates(doc,time){
+ const lines=doc.lines||[],latest=lines.reduce((n,line,i)=>line.time<=time?i:n,-1),states=[];
+ lines.forEach((line,lineIndex)=>{
+  if(line.time>time)return;
+  const explicitEnd=Number.isFinite(line.end);
+  const active=explicitEnd?time<line.end:lineIndex===latest;
+  if(!active)return;
+  let wordIndex=-1;
+  (line.words||[]).forEach((w,i)=>{if(Number.isFinite(w.end)&&w.start<=time&&time<w.end)wordIndex=i;});
+  states.push({lineIndex,wordIndex,mode:doc.mode,word:wordIndex>=0?line.words[wordIndex]:null});
+ });
+ return states;
+}
+function activeState(doc,time){const states=activeStates(doc,time);return states[states.length-1]||{lineIndex:-1,wordIndex:-1,mode:doc.mode,word:null};}
+return {stamp,parseEnhancedLrc,parseLyricsfile,parse,activeState,activeStates,tokenize};
 });
