@@ -24,7 +24,7 @@ function parseLyricsfile(source){
  const lines=String(source||"").replace(/^\uFEFF/,"").split(/\r?\n/);let version="",meta={},items=[],plain=[],section="",current=null,word=null,blockIndent=-1,blockTarget=null;
  for(let i=0;i<lines.length;i++){const raw=lines[i],trim=raw.trim();if(!trim||trim.startsWith("#")){if(blockTarget&&raw.length>=blockIndent)plain.push(raw.slice(blockIndent));continue;}
   const indent=raw.length-raw.trimStart().length;
-  if(blockTarget&&indent>=blockIndent){plain.push(raw.slice(blockIndent));continue;}if(blockTarget){if(blockTarget==="plain")meta.plain=plain.join("\n");blockTarget=null;plain=[];}
+  if(blockTarget&&blockIndent<0&&trim){blockIndent=indent;}if(blockTarget&&indent>=blockIndent){plain.push(raw.slice(blockIndent));continue;}if(blockTarget){if(blockTarget==="plain")meta.plain=plain.join("\n");blockTarget=null;plain=[];}
   if(indent===0){const m=trim.match(/^([A-Za-z_][\w-]*):(?:\s*(.*))?$/);if(!m)throw Error("Lyricsfile: campo principale non valido alla riga "+(i+1));section=m[1];const val=m[2]||"";if(section==="version")version=String(parseScalar(val));else if(section==="lines"||section==="metadata"){}else if(section==="plain"&&val==="|"){blockTarget="plain";blockIndent=-1;}continue;}
   if(section==="metadata"&&indent===2){const m=trim.match(/^([A-Za-z_][\w-]*):(?:\s*(.*))?$/);if(m)meta[m[1]]=parseScalar(m[2]||"");continue;}
   if(section==="lines"&&indent===2&&trim.startsWith("- ")){current={text:"",start_ms:null,end_ms:null,words:[]};items.push(current);const m=trim.slice(2).match(/^([A-Za-z_][\w-]*):\s*(.*)$/);if(m)current[m[1]]=parseScalar(m[2]);word=null;continue;}

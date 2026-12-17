@@ -290,7 +290,9 @@ async function autoLoadSyncedLyrics() {
 
     const tokens = normalizeTrackText(query).split(/\s+/).filter(token => token.length > 1);
     const candidates = results.filter(item => {
-      if (typeof item.syncedLyrics !== "string" || parseLrc(item.syncedLyrics).length < 8) return false;
+      const hasWordFile = item.hasWordSync === true && typeof item.lyricsfile === "string";
+      const hasTimedLrc = typeof item.syncedLyrics === "string" && parseLrc(item.syncedLyrics).length >= 1;
+      if (!hasWordFile && !hasTimedLrc && typeof item.plainLyrics !== "string") return false;
       if (!isRossettoKaraoke) return true;
       return normalizeTrackText(item.trackName) === "rossetto e caffe" &&
         normalizeTrackText(item.artistName) === "sal da vinci" &&
@@ -308,11 +310,15 @@ async function autoLoadSyncedLyrics() {
     }
     const chosen = candidates[0].item;
     lyricsSourceDuration = Number(chosen.duration) || 0;
-    $("lyricsText").value = chosen.syncedLyrics;
+    // LRCLIB word-sync vive nel Lyricsfile, non nel campo legacy syncedLyrics.
+    // Preferisci il Lyricsfile solo quando il flag ufficiale hasWordSync lo conferma.
+    $("lyricsText").value = chosen.hasWordSync === true && typeof chosen.lyricsfile === "string"
+      ? chosen.lyricsfile
+      : (chosen.syncedLyrics || chosen.plainLyrics || "");
     if ($("lyricsName")) $("lyricsName").textContent = "Testo sincronizzato verificato: " + chosen.artistName + " – " + chosen.trackName;
     autoSyncedTrackKey = key;
     renderLyrics();
-    status("karaokeStatus", "Testo LRC verificato per titolo, interprete e durata della registrazione.");
+    status("karaokeStatus", chosen.hasWordSync === true ? "Testo LRCLIB con sincronizzazione parola per parola verificato." : typeof chosen.syncedLyrics === "string" ? "Testo LRCLIB sincronizzato per riga. Nessun timestamp parola disponibile." : "Testo LRCLIB non sincronizzato: serve allineamento o importazione temporizzata.");
     return true;
   } catch (error) {
     status("karaokeStatus", error.message);
