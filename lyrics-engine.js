@@ -41,6 +41,6 @@ function parseLyricsfile(source){
  return {meta,lines:normalized,mode:normalized.some(x=>x.words.length)?"word":normalized.length?"line":meta.plain?"plain":"empty"};
 }
 function parse(source){const raw=String(source||"").trim();if(!raw)return {meta:{},lines:[],mode:"empty"};if(/^\s*version:\s*['"]?1\.0/.test(raw))return parseLyricsfile(raw);return parseEnhancedLrc(raw);}
-function activeState(doc,time){let lineIndex=-1,wordIndex=-1;for(let i=0;i<doc.lines.length;i++){const line=doc.lines[i];if(line.time<=time)lineIndex=i;else break;}const line=doc.lines[lineIndex];if(line?.words?.length){for(let i=0;i<line.words.length;i++){if(line.words[i].start<=time)wordIndex=i;else break;}}return {lineIndex,wordIndex,mode:doc.mode,word:wordIndex>=0?line.words[wordIndex]:null};}
+function activeState(doc,time){let lineIndex=-1,wordIndex=-1;for(let i=0;i<doc.lines.length;i++){const line=doc.lines[i];if(line.time<=time)lineIndex=i;else break;}const line=doc.lines[lineIndex];if(line?.words?.length){for(let i=0;i<line.words.length;i++){const w=line.words[i];if(w.start<=time&&(w.end===null||w.end===undefined||time<w.end))wordIndex=i;}}return {lineIndex,wordIndex,mode:doc.mode,word:wordIndex>=0?line.words[wordIndex]:null};}
 return {stamp,parseEnhancedLrc,parseLyricsfile,parse,activeState,tokenize};
 });
