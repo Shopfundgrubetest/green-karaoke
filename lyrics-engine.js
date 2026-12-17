@@ -16,7 +16,7 @@ function parseEnhancedLrc(source){
   starts.forEach(time=>raw.push({time,text:clean.trim(),words:words.map(w=>({...w,start:w.start+(time-starts[0]),end:w.end===null?null:w.end+(time-starts[0])}))}));
  }
  raw.sort((a,b)=>a.time-b.time);
- for(let i=0;i<raw.length;i++){const line=raw[i],next=raw.slice(i+1).find(x=>x.time>line.time);line.end=next?.time??null;line.words.forEach((w,j)=>{if(w.end===null)w.end=line.words[j+1]?.start??line.end??(w.start+0.6);});}
+ for(let i=0;i<raw.length;i++){const line=raw[i],next=raw.slice(i+1).find(x=>x.time>line.time);line.end=next?.time??null;line.words.forEach((w,j)=>{if(w.end===null)w.end=line.words[j+1]?.start??line.end??null;});}
  return {meta,lines:raw,mode:raw.some(x=>x.words.length)?"word":raw.length?"line":"plain"};
 }
 function parseScalar(s){s=String(s??"").trim();if(!s)return "";if(s==="true")return true;if(s==="false")return false;if(/^-?\d+$/.test(s))return Number(s);if((s[0]==="'"&&s.endsWith("'"))||(s[0]==='"'&&s.endsWith('"'))){const q=s[0],v=s.slice(1,-1);return q==="'"?v.replace(/''/g,"'"):v.replace(/\\"/g,'"').replace(/\\\\/g,"\\");}return s.replace(/\s+#.*$/,"").trim();}
