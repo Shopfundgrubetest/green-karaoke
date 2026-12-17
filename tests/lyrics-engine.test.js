@@ -12,3 +12,6 @@ test("overlapping word intervals resolve to the currently sounding word",()=>{co
 test("Enhanced LRC does not invent a final word end when no boundary is supplied",()=>{const d=E.parseEnhancedLrc("[00:01.00]<00:01.00>Ciao");assert.equal(d.lines[0].words[0].end,null);});
 test("word without a trustworthy end is never highlighted",()=>{const d={mode:"word",lines:[{time:1,words:[{text:"Ciao",start:1,end:null}]}]};assert.equal(E.activeState(d,1.1).wordIndex,-1);});
 test("word highlight stops exactly at its exclusive end boundary",()=>{const d={mode:"word",lines:[{time:1,words:[{text:"Ciao",start:1,end:2}]}]};assert.equal(E.activeState(d,1.999).wordIndex,0);assert.equal(E.activeState(d,2).wordIndex,-1);});
+
+test("explicitly overlapping lyric lines remain active together",()=>{const d={mode:"word",lines:[{time:1,end:3,words:[{text:"prima",start:1,end:2}]},{time:2,end:4,words:[{text:"seconda",start:2,end:3}]}]};assert.deepEqual(E.activeStates(d,2.5).map(s=>s.lineIndex),[0,1]);});
+test("overlapping lyric line expires at its exclusive end",()=>{const d={mode:"line",lines:[{time:1,end:2,text:"prima"},{time:1.5,end:3,text:"seconda"}]};assert.deepEqual(E.activeStates(d,2).map(s=>s.lineIndex),[1]);});
