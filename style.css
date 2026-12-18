@@ -14,7 +14,7 @@ label{display:block;font-weight:750;margin-top:10px}
 .youtube-stage-slot .youtube-player{width:100%;height:100%;aspect-ratio:auto;border-radius:0;padding:0}
 .youtube-stage-slot .youtube-player iframe{display:block;width:100%;height:100%}
 .stage-person-layer{z-index:2;pointer-events:none}
-.stage-lyrics{position:absolute;z-index:3;left:5%;right:5%;bottom:5%;padding:10px 12px;border-radius:12px;background:rgba(0,0,0,.48);color:#fff;text-align:center;font-size:clamp(15px,4vw,22px);font-weight:850;text-shadow:0 2px 5px #000;min-height:2.4em;display:flex;align-items:center;justify-content:center}
+.stage-lyrics{position:absolute;z-index:3;left:5%;right:5%;bottom:5%;padding:12px 14px;border-radius:12px;background:rgba(0,0,0,.58);color:#fff;text-align:center;font-size:clamp(15px,4vw,22px);font-weight:850;text-shadow:0 2px 5px #000;min-height:4.6em;display:flex;flex-direction:column;align-items:stretch;justify-content:center;gap:.55em}.stage-lyric-current{order:1;color:#fff;font-size:1.12em;line-height:1.25}.stage-lyric-upcoming{order:2;color:#b9f5d5;font-size:.88em;line-height:1.25;opacity:.92}.stage-lyric-word.word-active{color:#25cf83}.stage-lyric-word.word-done{color:#d6f8e6}
 .stage-placeholder{padding:12px;color:#fff;text-align:center;font-size:13px}
 .stage-actions{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
 body.stage-fullscreen{overflow:hidden}
@@ -73,3 +73,26 @@ body.stage-fullscreen .stage-actions{display:flex!important;position:fixed;top:e
 .lyric-word{white-space:pre-wrap;color:#fff;transition:color .04s linear}.lyric-word.word-active{color:#25e889;font-weight:900;text-shadow:0 0 10px rgba(37,232,137,.55)}.lyric-word.word-done{color:#9ab8a8}.stage-lyric-line{line-height:1.3}.stage-lyric-word{white-space:pre-wrap;color:#fff}.stage-lyric-word.word-active{color:#25e889;text-shadow:0 0 10px rgba(37,232,137,.65)}.stage-lyric-word.word-done{color:#b2d5c4}.stage-lyric-upcoming{color:#fff;opacity:.9;font-size:.78em;margin-top:8px}
 
 .lyric-word.word-active{color:#25e889!important}.lyric-word.word-done{color:#9ab8a8!important}
+
+/* 0.6.22 RC: keep the live camera source rendering on iOS while the stage is fullscreen. */
+body.stage-fullscreen #cameraPreview{display:block!important;position:fixed!important;left:0!important;top:0!important;width:2px!important;height:2px!important;max-width:2px!important;max-height:2px!important;opacity:.02!important;visibility:visible!important;pointer-events:none!important;z-index:-1!important;margin:0!important;border:0!important}
+/* Cleaner mobile flow: clearer steps, tighter cards, and larger touch targets. */
+main{padding:clamp(10px,3vw,20px)}
+section{padding:clamp(14px,4vw,22px);margin-bottom:14px}
+section>h1,section>h2{letter-spacing:.01em}
+.filebox{padding:clamp(12px,3vw,17px);margin:10px 0;border-radius:14px}
+button{min-height:46px;touch-action:manipulation}
+input[type=text],input[type=url],textarea,select{min-height:46px;font-size:16px}
+.stage-help{margin:10px auto;max-width:58ch}
+.advanced-tools{margin:16px 0;border:1px solid #294438;border-radius:16px;background:#102019;padding:14px}
+.advanced-tools>summary{color:#25cf83;font-weight:850;padding:5px;cursor:pointer}
+.advanced-tools section{margin:12px 0}
+@media(max-width:520px){header{padding:12px 14px;align-items:center}header b{font-size:1rem}header span{font-size:.75rem;text-align:right}main{padding:10px}section{border-radius:16px}button{max-width:100%}.filebox button{width:100%;margin:8px 0}}
+
+/* Two-line karaoke: active phrase remains primary; next phrase is a distinct lower cue. */
+.stage-lyrics{flex-direction:column;gap:7px;min-height:3.8em;padding:12px 14px}
+.stage-lyric-line{font-size:1em;line-height:1.25}
+.stage-lyric-upcoming{display:block;color:#f5d98a!important;opacity:.98;font-size:.76em;line-height:1.2;margin-top:2px}
+.lyrics [data-index].upcoming{color:#f5d98a!important;opacity:.98;font-weight:850;outline:1px solid rgba(245,217,138,.35);border-radius:8px;padding:3px 7px}
+.stage-control-bar{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;align-items:center}
+.stage-control-button:disabled{opacity:.45}
