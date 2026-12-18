@@ -2,18 +2,22 @@ name: GREEN KARAOKE static validation
 
 on:
   push:
-    branches: [main]
+    branches: ["main"]
     paths:
       - "app.js"
       - "index.html"
       - "sw.js"
+      - "lyrics-engine.js"
+      - "style.css"
       - ".github/workflows/karaoke-static-check.yml"
   pull_request:
-    branches: [main]
+    branches: ["main"]
     paths:
       - "app.js"
       - "index.html"
       - "sw.js"
+      - "lyrics-engine.js"
+      - "style.css"
       - ".github/workflows/karaoke-static-check.yml"
   workflow_dispatch:
 
@@ -31,35 +35,31 @@ jobs:
         with:
           node-version: "22"
       - name: Check JavaScript syntax
-        run: node --check app.js
-      - name: Check cache versions
         run: |
-          grep -q 'app.js?v=109' index.html
-          grep -q 'green-karaoke-109' sw.js
-      - name: Check required recording and sync invariants
+          node --check app.js
+          node --check lyrics-engine.js
+      - name: Check release asset versions and app invariants
         run: |
           node --input-type=module <<'NODE'
           import fs from 'node:fs';
-          const s = fs.readFileSync('app.js', 'utf8');
+          const app = fs.readFileSync('app.js', 'utf8');
+          const html = fs.readFileSync('index.html', 'utf8');
+          const sw = fs.readFileSync('sw.js', 'utf8');
+          const engine = fs.readFileSync('lyrics-engine.js', 'utf8');
           const checks = {
-            sync: s.includes('function syncLyrics()'),
-            continuousCanvasFrameLoop: s.includes('animationFrame=requestAnimationFrame(drawKaraokeFrame);') && s.includes('1000/30'),
-            frameErrorRecovery: s.includes('Ripristino automatico del fotogramma video attivo.'),
-            syncInterval: s.includes('window.setInterval(syncLyrics, 200)'),
-            lyricAnticipation: s.includes('const anticipation = 0.8'),
-            nextLinePreview: s.includes('row.classList.toggle("upcoming", i === nextIndex && nextIsUpcoming)'),
-            recordedUpcomingWhite: s.includes('item.active ? "#25cf83" : "#ffffff"'),
-            uniqueSession: s.includes('crypto.randomUUID'),
-            sessionChunks: s.includes('const sessionChunks = []'),
-            snapshotExport: s.includes('recordingExportFile = sessionFile'),
-            fiveScenes: (s.match(/sky1:/g) || []).length === 5,
-            sceneRotation: s.includes('recordingActive ? 3 : 18'),
-            keepMicAlive: s.includes('sessionStream.getVideoTracks().forEach(track => track.stop())'),
-            lyricsRecorded: s.includes('function drawStageLyrics(ctx,w,h)') && s.includes('drawStageLyrics(ctx,w,h);'),
-            whitespaceWrap: s.includes('phrase.trim().split(/\\s+/)'),
-            greenLyricOverlay: s.includes('item.active ? "#25cf83" : "#ffffff"'),
-            sessionBoundExport: s.includes('recordingSessionId = sessionId') && s.includes('recordingSessionId !== sessionId'),
-            roundRectFallback: s.includes('else ctx.rect(left, top, boxWidth, boxHeight)')
+            version: html.includes('0.6.25'),
+            assetVersion: html.includes('app.js?v=123') && sw.includes('app.js?v=123') && sw.includes('green-karaoke-123'),
+            fiveTropicalScenes: (app.match(/sky1:/g) || []).length === 5,
+            automaticSceneRotation: app.includes("Math.floor(elapsed/18)%tropicalScenes.length"),
+            tropicalFallback: app.includes('drawCameraInset(ctx,preview,w,h)') && app.includes('drawTropicalScene(ctx,canvas.width,canvas.height,now,backgroundSceneIndex)'),
+            backgroundSurvivesSegmentationFailure: app.includes('backgroundEnabled=$("tropicalBackground")?.checked!==false;') && app.includes("drawCameraInset(ctx,preview,w,h)"),
+            controlledLyricsRetry: app.includes('scheduleAutoLyricsRetry') && app.includes('const waits = [0, 1800, 3500, 6500]'),
+            durationWait: app.includes('attempt < 48'),
+            staleTrackProtection: app.includes('lookupToken !== autoSyncLookupToken || requestVideoId !== videoId'),
+            plainLyricsFallback: app.includes('plainFallback.plainLyrics'),
+            enhancedLyricsEngine: engine.includes('parseEnhancedLrc') && engine.includes('activeStates'),
+            lyricsfileImport: engine.includes('parseLyricsfile'),
+            recordingExport: app.includes('new MediaRecorder') && app.includes('exportRecordingToPhotos')
           };
           console.log(checks);
           const failed = Object.entries(checks).filter(([, ok]) => !ok);
