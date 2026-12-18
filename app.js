@@ -256,7 +256,7 @@ async function autoLoadSyncedLyrics() {
 
     // YouTube può notificare PLAYING prima che getDuration() sia valorizzato.
     // Attendi brevemente la durata reale: LRCLIB abbina i brani con tolleranza di ±2 s.
-    if (isRossettoKaraoke) {
+    if (isRossettoKaraoke || isAdessoTuKaraoke) {
       for (let attempt = 0; attempt < 15 && !(targetDuration > 0); attempt++) {
         await new Promise(resolve => window.setTimeout(resolve, 200));
         targetDuration = currentMusicDuration();
@@ -298,7 +298,7 @@ async function autoLoadSyncedLyrics() {
       const hasWordFile = item.hasWordSync === true && typeof item.lyricsfile === "string";
       const hasTimedLrc = typeof item.syncedLyrics === "string" && parseLrc(item.syncedLyrics).length >= 1;
       if (!hasWordFile && !hasTimedLrc && typeof item.plainLyrics !== "string") return false;
-      if (isAdessoTuKaraoke) return normalizeTrackText(item.trackName) === "adesso tu" && normalizeTrackText(item.artistName) === "eros ramazzotti" && targetDuration > 0 && Number.isFinite(Number(item.duration)) && Math.abs(Number(item.duration) - targetDuration) <= 2;
+      if (isAdessoTuKaraoke) return (hasWordFile || hasTimedLrc) && normalizeTrackText(item.trackName) === "adesso tu" && normalizeTrackText(item.artistName) === "eros ramazzotti" && targetDuration > 0 && Number.isFinite(Number(item.duration)) && Math.abs(Number(item.duration) - targetDuration) <= 2;
       if (!isRossettoKaraoke) {
         if ((hasWordFile || hasTimedLrc) && targetDuration > 0 && (!Number.isFinite(Number(item.duration)) || Math.abs(Number(item.duration) - targetDuration) > 2)) return false;
         return true;
