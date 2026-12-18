@@ -3,7 +3,7 @@
 "use strict";
 
 /*
- * GREEN KARAOKE – Update 0.6.19
+ * GREEN KARAOKE – Update 0.6.25 RC
  * Kamera + Mikrofon + Liedtext-Overlay + Aufnahme.
  * YouTube-Audio wird nicht direkt abgegriffen: Das Mikrofon nimmt den
  * Ton auf, der aus dem iPhone-Lautsprecher kommt.
@@ -45,8 +45,12 @@ let recordingStartedAt = 0;
 let recordingFinalizing = false;
 let recordingUrl = null;
 let lyrics = [];
+let manualWordEdits = {};
+let manualWordUndo = [];
 let lyricsSyncMode = "empty";
 let lyricsSourceDuration = 0;
+let lyricsOffsetSeconds = 0;
+const LYRICS_OFFSET_KEY = "green-karaoke-lyrics-offset-v1";
 let plainLines = [];
 let mediaUrl = null;
 let animationFrame = null;
@@ -57,7 +61,11 @@ let lineTimes = [];
 let learningSync = false;
 let learnedTimes = [];
 let autoSyncLookupInProgress = false;
+let autoSyncLookupToken = 0;
 let autoSyncedTrackKey = "";
+let autoLyricsRetryRunning = false;
+let autoLyricsRetryToken = 0;
+let fallbackBackgroundNotice = false;
 let isStarting = false;
 let selfieSegmenter = null;
 let segmentationMask = null;
@@ -122,6 +130,26 @@ function extractYouTubeId(rawUrl) {
   return null;
 }
 
+function scheduleAutoLyricsRetry() {
+  if (autoLyricsRetryRunning || lyrics.length || plainLines.length || !videoId) return;
+  autoLyricsRetryRunning = true;
+  const token = ++autoLyricsRetryToken;
+  (async () => {
+    const waits = [0, 1800, 3500, 6500];
+    for (let attempt = 0; attempt < waits.length; attempt++) {
+      if (token !== autoLyricsRetryToken || !videoId || lyrics.length || plainLines.length) break;
+      if (waits[attempt]) await new Promise(resolve => window.setTimeout(resolve, waits[attempt]));
+      if (token !== autoLyricsRetryToken || !videoId || lyrics.length || plainLines.length) break;
+      const loaded = await autoLoadSyncedLyrics();
+      if (loaded || lyrics.length) break;
+    }
+    if (token === autoLyricsRetryToken) autoLyricsRetryRunning = false;
+  })().catch(error => {
+    if (token === autoLyricsRetryToken) autoLyricsRetryRunning = false;
+    console.warn("GREEN KARAOKE lyric retry:", error);
+  });
+}
+
 function createYouTubePlayer(id) {
   if (!id || !window.YT?.Player) return;
 
@@ -142,14 +170,12 @@ function createYouTubePlayer(id) {
     events: {
       onReady: () => {
         ytReady = true;
-        status("karaokeStatus", "YouTube bereit. Suche automatisch nach Liedtext mit Zeitmarken …");
-        status("karaokeStatus", "YouTube bereit. Avvia la musica per caricare il testo sincronizzato sulla durata reale del brano.");
+        status("karaokeStatus", "YouTube pronto. Attendo titolo, durata e ricerca del testo sincronizzato …");
+        scheduleAutoLyricsRetry();
       },
       onStateChange: event => {
         syncLyrics();
-        // LRCLIB viene interrogato solo quando il player è realmente in riproduzione:
-        // in onReady getDuration() può ancora essere 0 e scegliere una versione errata.
-        if (event.data === 1 && !lyrics.length) autoLoadSyncedLyrics();
+        if (event.data === 1 && !lyrics.length && !plainLines.length) scheduleAutoLyricsRetry();
       },
       onError: event => {
         status("karaokeStatus", "YouTube-Fehler. Bitte eine andere Karaoke-Version wählen.");
@@ -160,6 +186,20 @@ function createYouTubePlayer(id) {
 }
 
 function loadYouTube(id) {
+  if (videoId !== id) {
+    autoLyricsRetryToken++;
+    autoSyncLookupToken++;
+    autoSyncLookupInProgress = false;
+    autoLyricsRetryRunning = false;
+    autoSyncedTrackKey = "";
+    lyrics = [];
+    plainLines = [];
+    lineTimes = [];
+    activeLyricIndex = -1;
+    if ($("lyricsText")) $("lyricsText").value = "";
+    if ($("lyricsDisplay")) $("lyricsDisplay").textContent = "Ricerca del testo per il nuovo brano in corso …";
+    $("stageLyrics")?.replaceChildren();
+  }
   activeMusicSource = "youtube";
   videoId = id;
   status("karaokeStatus", "YouTube-Player wird geladen …");
@@ -232,99 +272,187 @@ function normalizeTrackText(text) {
     .replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
 }
 
-function trackSearchQuery() {
-  return value("lyricsSearch") || songQuery() || ($("audioName")?.textContent || "").replace(/\.[a-z0-9]+$/i, "");
+function youtubeLyricsIdentity() {
+  let data = {};
+  try { data = yt?.getVideoData?.() || {}; } catch (error) {}
+  const rawTitle = String(data.title || "");
+  const title = rawTitle
+    .replace(/\[[^\]]*(?:karaoke|instrumental|lyrics|backing track)[^\]]*\]/gi, " ")
+    .replace(/\([^)]*(?:karaoke|instrumental|lyrics|backing track)[^)]*\)/gi, " ")
+    .replace(/\b(?:official\s+)?(?:karaoke(?:\s+(?:version|track))?|instrumental(?:\s+(?:version|track))?|backing\s+track|sing[\s-]?along|lyrics\s+video|with\s+lyrics)\b/gi, " ")
+    .replace(/\s+/g, " ").replace(/^[-–—|: ]+|[-–—|: ]+$/g, "").trim();
+  const author = String(data.author || "").trim();
+  return { title, author, search: [title, author].filter(Boolean).join(" ").trim() };
 }
-
+function trackSearchQuery() {
+  const manual = value("lyricsSearch") || songQuery();
+  if (manual) return manual;
+  const localName = activeMusicSource === "audio" || activeMusicSource === "video"
+    ? ($("audioName")?.textContent || "").replace(/\.[a-z0-9]+$/i, "").trim()
+    : "";
+  if (localName && !/^(keine audiodatei ausgewählt|nessuna audiodatei ausgewählt|no audio file selected)$/i.test(localName)) return localName;
+  const identity = youtubeLyricsIdentity();
+  return identity.title || identity.search;
+}
+function lyricsHasTimedContent(item) {
+  const wordFile = item?.hasWordSync === true && typeof item.lyricsfile === "string" && item.lyricsfile.trim();
+  const lrc = typeof item?.syncedLyrics === "string" && parseLrc(item.syncedLyrics).length >= 2;
+  return !!wordFile || !!lrc;
+}
+function rankTimedLyrics(items, query, duration) {
+  // La durata da sola non identifica una canzone: prima deve corrispondere il titolo.
+  // La query usata qui è il titolo pulito del video, non il nome del canale YouTube.
+  // Le query YouTube spesso sono "Interprete - Titolo": confrontiamo anche
+  // la parte dopo il separatore, perché i cataloghi lyrics salvano solo il titolo.
+  const variants = [...new Set([
+    String(query || ""),
+    String(query || "").split(/\s+[–—-]\s+/).slice(-1)[0]
+  ].map(value => normalizeTrackText(value)).filter(Boolean))];
+  if (!variants.length) return [];
+  return (Array.isArray(items) ? items : []).filter(item => {
+    const itemDuration = Number(item?.duration);
+    return lyricsHasTimedContent(item) && Number.isFinite(itemDuration) &&
+      Math.abs(itemDuration - duration) <= 2 && normalizeTrackText(item.trackName) && normalizeTrackText(item.artistName);
+  }).map(item => {
+    const titleTokens = normalizeTrackText(item.trackName).split(/\s+/).filter(token => token.length > 1);
+    const title = normalizeTrackText(item.trackName);
+    const overlaps = variants.map(variant => {
+      const tokens = variant.split(/\s+/).filter(token => token.length > 1);
+      const matched = tokens.filter(token => titleTokens.includes(token)).length;
+      return { titleOverlap: matched / Math.max(tokens.length, titleTokens.length), queryCoverage: matched / tokens.length };
+    }).sort((a,b) => (b.titleOverlap + b.queryCoverage) - (a.titleOverlap + a.queryCoverage));
+    const { titleOverlap, queryCoverage } = overlaps[0];
+    const durationDifference = Math.abs(Number(item.duration) - duration);
+    const wordSync = item.hasWordSync === true || item.karalyr?.has_word_timing === true;
+    const score = titleOverlap * 2 + queryCoverage + (durationDifference < 0.5 ? 0.25 : 0) + (wordSync ? 0.25 : 0);
+    return { item, score, titleOverlap, queryCoverage };
+  }).filter(candidate => candidate.titleOverlap >= 0.5 && candidate.queryCoverage >= 0.5)
+    .sort((a,b) => b.score - a.score);
+}
 async function autoLoadSyncedLyrics() {
-  const isRossettoKaraoke = videoId === "jYcZips85XQ";
-  const query = isRossettoKaraoke ? "Rossetto e caffe Sal Da Vinci" : trackSearchQuery();
+  const requestVideoId = videoId;
+  const identity = youtubeLyricsIdentity();
+  const query = trackSearchQuery();
   if (!query || autoSyncLookupInProgress) return false;
   const key = (videoId || query).toLowerCase();
   if (autoSyncedTrackKey === key && lyrics.length) return true;
   autoSyncLookupInProgress = true;
-  status("karaokeStatus", "Verifico la durata del brano e cerco il testo sincronizzato corretto …");
+  const lookupToken = ++autoSyncLookupToken;
+  status("karaokeStatus", "Cerco il testo karaoke sincronizzato e verifico titolo, interprete e durata …");
   try {
-    let results = [];
-    const headers = { "X-User-Agent": "GREEN-KARAOKE/0.6.7 (https://github.com/Shopfundgrubetest/green-karaoke)" };
     let targetDuration = currentMusicDuration();
-
-    // YouTube può notificare PLAYING prima che getDuration() sia valorizzato.
-    // Attendi brevemente la durata reale: LRCLIB abbina i brani con tolleranza di ±2 s.
-    if (isRossettoKaraoke) {
-      for (let attempt = 0; attempt < 15 && !(targetDuration > 0); attempt++) {
-        await new Promise(resolve => window.setTimeout(resolve, 200));
+    if (activeMusicSource === "youtube" && !(targetDuration > 0)) {
+      // YouTube può esporre titolo e durata in momenti diversi: attendi fino a 12 s.
+      for (let attempt = 0; attempt < 48 && !(targetDuration > 0); attempt++) {
+        await new Promise(resolve => window.setTimeout(resolve, 250));
         targetDuration = currentMusicDuration();
       }
-      if (!(targetDuration > 0)) {
-        throw new Error("YouTube non ha ancora fornito la durata del video. Avvia nuovamente il brano per riprovare.");
-      }
-      const params = new URLSearchParams({
-        track_name: "Rossetto e caffè",
-        artist_name: "Sal Da Vinci",
-        duration: String(Math.round(targetDuration))
-      });
-      const response = await fetch("https://lrclib.net/api/get?" + params.toString(), { headers });
-      if (!response.ok) {
-        throw new Error(response.status === 404
-          ? "Non esiste un testo LRC con durata compatibile con questa precisa versione karaoke. Non carico testi di un'altra registrazione per evitare anticipi."
-          : response.status === 429
-            ? "Servizio testi temporaneamente limitato. Riprova più tardi."
-            : "Non è stato possibile verificare il testo sincronizzato.");
-      }
-      const exact = await response.json();
-      if (normalizeTrackText(exact.trackName) !== "rossetto e caffe" ||
-          normalizeTrackText(exact.artistName) !== "sal da vinci" ||
-          typeof exact.syncedLyrics !== "string" ||
-          parseLrc(exact.syncedLyrics).length < 8 ||
-          Math.abs(Number(exact.duration) - targetDuration) > 2) {
-        throw new Error("Il testo trovato non supera il controllo di titolo, interprete e durata della registrazione.");
-      }
-      results = [exact];
-    } else {
-      const response = await fetch("https://lrclib.net/api/search?q=" + encodeURIComponent(query), { headers });
-      if (!response.ok) throw new Error(response.status === 429 ? "Servizio testi temporaneamente limitato. Riprova più tardi." : "Nessun risultato sincronizzato disponibile al momento.");
-      results = await response.json();
-      if (!Array.isArray(results) || !results.length) throw new Error("Non ho trovato una versione con tempi di sincronizzazione disponibili.");
+    }
+    if (!(targetDuration > 0)) {
+      throw new Error("Non riesco ancora a leggere la durata reale della base. Avvia il brano e riprova.");
     }
 
-    const tokens = normalizeTrackText(query).split(/\s+/).filter(token => token.length > 1);
-    const candidates = results.filter(item => {
-      const hasWordFile = item.hasWordSync === true && typeof item.lyricsfile === "string";
-      const hasTimedLrc = typeof item.syncedLyrics === "string" && parseLrc(item.syncedLyrics).length >= 1;
-      if (!hasWordFile && !hasTimedLrc && typeof item.plainLyrics !== "string") return false;
-      if (!isRossettoKaraoke) return true;
-      return normalizeTrackText(item.trackName) === "rossetto e caffe" &&
-        normalizeTrackText(item.artistName) === "sal da vinci" &&
-        Math.abs(Number(item.duration) - targetDuration) <= 2;
-    }).map(item => {
-      const combined = normalizeTrackText(item.trackName) + " " + normalizeTrackText(item.artistName);
-      const overlap = tokens.length ? tokens.filter(token => combined.includes(token)).length / tokens.length : 0;
-      const durationDifference = targetDuration > 0 && Number.isFinite(item.duration)
-        ? Math.abs(item.duration - targetDuration) : 0;
-      return { item, score: overlap + (durationDifference === 0 ? 0.35 : 0) + (item.hasWordSync === true ? 1 : 0) };
-    }).sort((x, y) => y.score - x.score);
+    const headers = {
+      "X-User-Agent": "GREEN-KARAOKE/0.6.25 (https://github.com/Shopfundgrubetest/green-karaoke-rc)",
+      "X-Karalyr-Client": "green-karaoke/0.6.25"
+    };
+    // L'autore YouTube è spesso il canale karaoke, non l'interprete del brano.
+    const searchQuery = query.trim();
+    const providers = [
+      { name: "Karalyr", base: "https://karalyr.com/api/search?q=" },
+      { name: "LRCLIB", base: "https://lrclib.net/api/search?q=" }
+    ];
+    let chosen = null;
+    let chosenProvider = "";
+    let plainFallback = null;
+    let lastProviderError = "";
 
-    if (!candidates.length || (!isRossettoKaraoke && candidates[0].score < 0.25)) {
-      throw new Error("Nessuna corrispondenza affidabile con testi sincronizzati trovata.");
+    for (let index = 0; index < providers.length; index++) {
+      const provider = providers[index];
+      try {
+        if (index > 0) await new Promise(resolve => window.setTimeout(resolve, 300));
+        const response = await fetch(provider.base + encodeURIComponent(searchQuery), { headers });
+        if (!response.ok) {
+          if (response.status === 429) {
+            const retry = response.headers?.get?.("Retry-After");
+            throw new Error("Servizio " + provider.name + " temporaneamente limitato." + (retry ? " Riprova tra " + retry + " secondi." : " Riprova più tardi."));
+          }
+          if (response.status >= 500) throw new Error("Servizio " + provider.name + " temporaneamente non disponibile.");
+          continue;
+        }
+        const results = await response.json();
+        const ranked = rankTimedLyrics(results, (value("lyricsSearch") || songQuery()) ? query : (identity.title || query), targetDuration);
+        if (ranked.length) {
+          chosen = ranked[0].item;
+          chosenProvider = provider.name;
+          break;
+        }
+        if (provider.name === "LRCLIB" && Array.isArray(results)) {
+          const variants = [...new Set([identity.title || query, String(query).split(/\s+[–—-]\s+/).slice(-1)[0]])]
+            .map(normalizeTrackText).filter(Boolean);
+          plainFallback = results.find(item => {
+            if (typeof item?.plainLyrics !== "string" || !item.plainLyrics.trim()) return false;
+            const title = normalizeTrackText(item.trackName);
+            return variants.some(variant => {
+              const a=variant.split(/\s+/).filter(token=>token.length>1);
+              const b=title.split(/\s+/).filter(token=>token.length>1);
+              const matched=a.filter(token=>b.includes(token)).length;
+              return matched>0 && matched/Math.max(a.length,b.length)>=0.5 && matched/a.length>=0.5;
+            });
+          }) || plainFallback;
+        }
+      } catch (providerError) {
+        lastProviderError = providerError.message || "";
+        if (/temporaneamente limitato|temporaneamente non disponibile/.test(lastProviderError)) continue;
+      }
     }
-    const chosen = candidates[0].item;
-    lyricsSourceDuration = Number(chosen.duration) || 0;
-    // LRCLIB word-sync vive nel Lyricsfile, non nel campo legacy syncedLyrics.
-    // Preferisci il Lyricsfile solo quando il flag ufficiale hasWordSync lo conferma.
-    $("lyricsText").value = chosen.hasWordSync === true && typeof chosen.lyricsfile === "string"
+
+    if (!chosen && plainFallback) {
+      if (lookupToken !== autoSyncLookupToken || requestVideoId !== videoId) return false;
+      $("lyricsText").value = plainFallback.plainLyrics;
+      autoSyncedTrackKey = key;
+      renderLyrics();
+      status("karaokeStatus","Ho trovato il testo, ma la fonte non fornisce timestamp. Testo mostrato senza sincronizzazione; importa un Enhanced LRC o Lyricsfile per la sincronizzazione.");
+      return true;
+    }
+    if (!chosen) {
+      throw new Error(lastProviderError || "Testo sincronizzato non trovato per questa base. Puoi importare un Enhanced LRC o Lyricsfile nelle Opzioni avanzate.");
+    }
+
+    if (lookupToken !== autoSyncLookupToken || requestVideoId !== videoId) return false;
+    const durationDifference = Math.abs(Number(chosen.duration) - targetDuration);
+    if (durationDifference > 2) {
+      throw new Error("Il testo trovato appartiene a una versione con durata diversa: non applico una sincronizzazione potenzialmente sbagliata.");
+    }
+    const wordTimed = chosen.hasWordSync === true || chosen.karalyr?.has_word_timing === true;
+    const payload = wordTimed && typeof chosen.lyricsfile === "string" && chosen.lyricsfile.trim()
       ? chosen.lyricsfile
-      : (chosen.syncedLyrics || chosen.plainLyrics || "");
-    if ($("lyricsName")) $("lyricsName").textContent = "Testo sincronizzato verificato: " + chosen.artistName + " – " + chosen.trackName;
+      : chosen.syncedLyrics;
+    if (typeof payload !== "string" || !payload.trim()) {
+      throw new Error("Il servizio ha trovato il brano ma non ha restituito tempi di sincronizzazione utilizzabili.");
+    }
+    const parsed = parseLyricsDocument(payload);
+    if (!parsed.lines?.length || parsed.lines.length < 2) {
+      throw new Error("Il testo ricevuto non contiene abbastanza righe temporizzate per il karaoke.");
+    }
+
+    lyricsSourceDuration = Number(chosen.duration) || 0;
+    $("lyricsText").value = payload;
+    if ($("lyricsName")) $("lyricsName").textContent = "Testo verificato: " + chosen.artistName + " – " + chosen.trackName + " (" + chosenProvider + ")";
     autoSyncedTrackKey = key;
     renderLyrics();
-    status("karaokeStatus", chosen.hasWordSync === true ? "Testo LRCLIB con sincronizzazione parola per parola verificato." : typeof chosen.syncedLyrics === "string" ? "Testo LRCLIB sincronizzato per riga. Nessun timestamp parola disponibile." : "Testo LRCLIB non sincronizzato: serve allineamento o importazione temporizzata.");
+    const hasWords = parsed.lines.some(line => line.words?.length);
+    status("karaokeStatus", hasWords
+      ? "Testo trovato da " + chosenProvider + ": sincronizzazione parola per parola. Controlla la prova sulla base reale."
+      : "Testo trovato da " + chosenProvider + ": sincronizzazione per frase. La frase successiva appare in anteprima.");
     return true;
   } catch (error) {
-    status("karaokeStatus", error.message);
+    if (lookupToken === autoSyncLookupToken && requestVideoId === videoId) {
+      status("karaokeStatus", error.message || "Ricerca automatica del testo non riuscita.");
+    }
     return false;
   } finally {
-    autoSyncLookupInProgress = false;
+    if (lookupToken === autoSyncLookupToken) autoSyncLookupInProgress = false;
   }
 }
 function currentMusicElement() {
@@ -360,8 +488,9 @@ function renderLyrics() {
   const raw = value("lyricsText");
   try {
     const parsed = parseLyricsDocument(raw);
-    lyrics = parsed.lines;
+    lyrics = parsed.lines.map(line=>({...line,words:(line.words||[]).map(word=>({...word}))}));
     lyricsSyncMode = parsed.mode;
+    loadManualWordEdits();
     plainLines = parsed.lines.length ? [] : raw.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
     lineTimes = [];
     box.replaceChildren();
@@ -390,6 +519,7 @@ function renderLyrics() {
         ? "LRC caricato: sincronizzazione soltanto per riga. Non è word-sync."
         : "Testo semplice: nessuna sincronizzazione temporale disponibile.");
     syncLyrics();
+    updateWordEditor();
     updateSyncControls();
   } catch(error) {
     lyrics=[];lyricsSyncMode="invalid";box.textContent="Formato testo non valido: "+error.message;
@@ -399,51 +529,110 @@ function renderLyrics() {
 
 click("showLyrics", () => { lyricsSourceDuration = 0; renderLyrics(); updateSyncControls(); autoLoadSyncedLyrics(); });
 
+
+const wordEditKey=()=>"green-karaoke-word-edits:"+(songSyncKey()||"default");
+function loadManualWordEdits(){manualWordEdits={};try{const saved=JSON.parse(localStorage.getItem(wordEditKey())||"{}");if(saved&&typeof saved==="object"&&!Array.isArray(saved))manualWordEdits=saved;}catch(error){manualWordEdits={};}Object.entries(manualWordEdits).forEach(([key,edit])=>{const [li,wi]=key.split(":").map(Number),word=lyrics[li]?.words?.[wi];if(!word||!edit||!Number.isFinite(edit.start))return;word.start=edit.start;word.end=Number.isFinite(edit.end)?edit.end:null;});}
+function selectedWordRef(){const raw=$("wordEditSelect")?.value||"",[lineIndex,wordIndex]=raw.split(":").map(Number);return Number.isInteger(lineIndex)&&Number.isInteger(wordIndex)&&lyrics[lineIndex]?.words?.[wordIndex]?{word:lyrics[lineIndex].words[wordIndex],key:lineIndex+":"+wordIndex}:null;}
+function updateWordEditor(){const select=$("wordEditSelect");if(!select)return;const previous=select.value;select.replaceChildren();lyrics.forEach((line,li)=>(line.words||[]).forEach((word,wi)=>{const o=document.createElement("option");o.value=li+":"+wi;o.textContent="Riga "+(li+1)+" · "+word.text.trim()+" · "+word.start.toFixed(2)+" s";select.append(o);}));if(previous&&[...select.options].some(o=>o.value===previous))select.value=previous;showSelectedWordTimes();const empty=!select.options.length;select.disabled=empty;["wordEditStart","wordEditEnd","wordEditApply","wordEditPreview","wordEditUndo","wordEditReset"].forEach(id=>{if($(id))$(id).disabled=empty||(id==="wordEditUndo"&&!manualWordUndo.length);});}
+function showSelectedWordTimes(){const r=selectedWordRef();if(!r)return;$("wordEditStart").value=r.word.start.toFixed(3);$("wordEditEnd").value=Number.isFinite(r.word.end)?r.word.end.toFixed(3):"";}
+$("wordEditSelect")?.addEventListener("change",showSelectedWordTimes);
+click("wordEditApply",()=>{const r=selectedWordRef();if(!r)return;const start=Number($("wordEditStart").value),raw=$("wordEditEnd").value.trim(),end=raw===""?null:Number(raw);if(!Number.isFinite(start)||start<0||(end!==null&&(!Number.isFinite(end)||end<start))){status("wordEditStatus","Intervallo non valido: inizio ≥ 0 e fine vuota oppure ≥ inizio.");return;}manualWordUndo.push(JSON.stringify(manualWordEdits));manualWordEdits[r.key]={start,end};r.word.start=start;r.word.end=end;try{localStorage.setItem(wordEditKey(),JSON.stringify(manualWordEdits));}catch(error){status("wordEditStatus","Memoria locale non disponibile: modifica valida solo in questa sessione.");}updateWordEditor();syncLyrics();status("wordEditStatus","Correzione salvata separatamente dal testo importato.");});
+click("wordEditUndo",()=>{if(!manualWordUndo.length)return;manualWordEdits=JSON.parse(manualWordUndo.pop()||"{}");try{localStorage.setItem(wordEditKey(),JSON.stringify(manualWordEdits));}catch(error){}renderLyrics();status("wordEditStatus","Ultima correzione annullata.");});
+click("wordEditReset",()=>{manualWordEdits={};manualWordUndo=[];try{localStorage.removeItem(wordEditKey());}catch(error){}renderLyrics();status("wordEditStatus","Correzioni azzerate: ripristinati i timestamp importati.");});
+
 function lyricRenderState(time=currentMusicTime()) {
-  return window.GreenLyricsEngine.activeState({lines:lyrics,mode:lyricsSyncMode},time);
+  return window.GreenLyricsEngine.activeState({lines:lyrics,mode:lyricsSyncMode},Math.max(0,time-lyricsOffsetSeconds));
 }
+function applyLyricsOffset(value, persist=false) {
+  const next=Number(value);
+  if(!Number.isFinite(next)) return;
+  lyricsOffsetSeconds=Math.max(-10,Math.min(10,next));
+  const control=$("lyricsOffset");if(control)control.value=String(lyricsOffsetSeconds);
+  const readout=$("lyricsOffsetValue");if(readout)readout.textContent=(lyricsOffsetSeconds>0?"+":"")+lyricsOffsetSeconds.toFixed(2)+" s";
+  if(persist){try{const key=trackSearchQuery().toLowerCase()||"default";const saved=JSON.parse(localStorage.getItem(LYRICS_OFFSET_KEY)||"{}");const offsets=saved&&saved.offsets&&typeof saved.offsets==="object"?saved.offsets:{};offsets[key]=lyricsOffsetSeconds;localStorage.setItem(LYRICS_OFFSET_KEY,JSON.stringify({version:2,offsets}));}catch(error){}}
+  syncLyrics();
+}
+function restoreLyricsOffsetForTrack(){try{const saved=JSON.parse(localStorage.getItem(LYRICS_OFFSET_KEY)||"null"),key=trackSearchQuery().toLowerCase()||"default";const offset=saved?.offsets&&Number.isFinite(saved.offsets[key])?saved.offsets[key]:(saved?.track===key&&Number.isFinite(saved.offset)?saved.offset:0);applyLyricsOffset(offset,false);}catch(error){applyLyricsOffset(0,false);}}
+restoreLyricsOffsetForTrack();
+$("lyricsOffset")?.addEventListener("input",event=>applyLyricsOffset(event.target.value,false));
+click("saveLyricsOffset",()=>{applyLyricsOffset($("lyricsOffset")?.value,true);status("syncStatus","Correzione globale salvata per questo brano su questo dispositivo.");});
+click("resetLyricsOffset",()=>{applyLyricsOffset(0,true);status("syncStatus","Offset ripristinato a zero.");});
+
+function buildDiagnosticReport(){
+ const tracks=recordingStream?.getTracks?.()||[],file=recordingExportFile,now=new Date().toISOString();
+ return {generatedAt:now,appVersion:"0.6.21 RC",commit:"3f7db34a44a529f805bd5b30622d3fb9c382a172",userAgent:navigator.userAgent,platform:navigator.platform||"",language:navigator.language||"",screen:{width:screen.width,height:screen.height,pixelRatio:devicePixelRatio||1},cameraTracks:cameraStream?.getVideoTracks?.().map(t=>({label:t.label,readyState:t.readyState,enabled:t.enabled}))||[],musicSource:activeMusicSource,musicTime:currentMusicTime(),musicDuration:currentMusicDuration(),lyricsMode:lyricsSyncMode,lyricsLines:lyrics.length,wordCount:lyrics.reduce((n,l)=>n+(l.words?.length||0),0),offsetSeconds:lyricsOffsetSeconds,trackKey:trackSearchQuery(),audioContextState:audioContext?.state||"not-created",microphoneTracks:micStream?.getAudioTracks?.().map(t=>({label:t.label,enabled:t.enabled,readyState:t.readyState}))||[],mixerTracks:audioMixDestination?.stream?.getAudioTracks?.().map(t=>({enabled:t.enabled,readyState:t.readyState}))||[],recorderState:recorder?.state||"inactive",recorderMime:recorder?.mimeType||null,recordingTracks:tracks.map(t=>({kind:t.kind,enabled:t.enabled,readyState:t.readyState})),finalFile:file?{name:file.name,type:file.type,size:file.size}:null,recordingFinalizing,backgroundEnabled,sceneIndex:backgroundSceneIndex};
+}
+click("exportDiagnostics",()=>{try{const data=JSON.stringify(buildDiagnosticReport(),null,2),blob=new Blob([data],{type:"application/json"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="green-karaoke-diagnostics-"+Date.now()+".json";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);status("diagnosticExportStatus","Rapporto JSON generato. Controlla i download del browser.");}catch(error){status("diagnosticExportStatus","Esportazione diagnostica fallita: "+error.message);}});
+
 function syncLyrics() {
   const box=$("lyricsDisplay");
   if(!box)return;
   const time=currentMusicTime();
   const state=lyricRenderState(time);
+  const lyricTime=Math.max(0,time-lyricsOffsetSeconds);
+  const states=window.GreenLyricsEngine.activeStates({lines:lyrics,mode:lyricsSyncMode},lyricTime);
+  const currentIndex=states.length?states[states.length-1].lineIndex:state.lineIndex;
+  const currentState=states.length?states[states.length-1]:null;
+  const preview=nextLyricPreview(lyricTime,currentIndex);
   const rows=box.querySelectorAll("[data-index]");
   rows.forEach((row,i)=>{
-    row.classList.toggle("active",i===state.lineIndex);
+    const rowState=states.find(s=>s.lineIndex===i);
+    row.classList.toggle("active",i===currentIndex);
+    row.classList.toggle("upcoming",!!preview&&preview.index===i);
     row.querySelectorAll("[data-word-index]").forEach((span,j)=>{
-      const active=i===state.lineIndex&&j===state.wordIndex;
-      const done=i===state.lineIndex&&state.wordIndex>=0&&j<state.wordIndex;
+      const active=!!rowState&&j===rowState.wordIndex;
+      const done=!!rowState&&rowState.wordIndex>=0&&j<rowState.wordIndex;
       span.classList.toggle("word-active",active);
       span.classList.toggle("word-done",done);
     });
   });
-  activeLyricIndex=state.lineIndex;
-  updateStageLyrics(state);
+  activeLyricIndex=currentIndex;
+  updateStageLyrics(currentState||state,states,currentIndex,preview);
   const diagnostic=$("wordSyncDiagnostic");
-  if(diagnostic){const mic=micStream?.getAudioTracks().find(t=>t.readyState==="live");const mixed=audioMixDestination?.stream?.getAudioTracks?.()||[];const tracks=recordingStream?.getTracks?.()||[];const file=recordingExportFile;diagnostic.textContent="Sorgente: "+activeMusicSource+" · tempo: "+time.toFixed(2)+" s · riga: "+(state.lineIndex+1)+" · parola: "+(state.word?.text?.trim()||"—")+" · sync: "+state.mode+" · AudioContext: "+(audioContext?.state||"non attivo")+" · mic: "+(mic?"attivo":"non attivo")+" · mixer: "+mixed.length+" tracce · recorder: "+(recorder?.state||"inattivo")+" · stream: "+tracks.length+" tracce · file: "+(file?file.size+" byte / "+file.type:"non finalizzato");}
+  if(diagnostic){const mic=micStream?.getAudioTracks().find(t=>t.readyState==="live");const mixed=audioMixDestination?.stream?.getAudioTracks?.()||[];const tracks=recordingStream?.getTracks?.()||[];const file=recordingExportFile;diagnostic.textContent="Sorgente: "+activeMusicSource+" · tempo: "+time.toFixed(2)+" s · riga: "+(state.lineIndex+1)+" · parola: "+(state.word?.text?.trim()||"—")+" · sync: "+state.mode+" · offset: "+lyricsOffsetSeconds.toFixed(2)+" s · AudioContext: "+(audioContext?.state||"non attivo")+" · mic: "+(mic?"attivo":"non attivo")+" · mixer: "+mixed.length+" tracce · recorder: "+(recorder?.state||"inattivo")+" · stream: "+tracks.length+" tracce · file: "+(file?file.size+" byte / "+file.type:"non finalizzato");}
 }
-function updateStageLyrics(state=lyricRenderState()) {
-  const stage=$("stageLyrics");if(!stage)return;
-  stage.replaceChildren();
-  const line=lyrics[state.lineIndex];
-  if(!line)return;
-  const row=document.createElement("div");row.className="stage-lyric-line";
+function nextLyricPreview(time,afterIndex){
+ // Mostra sempre la riga immediatamente successiva: non aspettare gli ultimi 2,4 secondi.
+ const index=lyrics.findIndex((line,i)=>i>afterIndex&&Number.isFinite(line.time));
+ if(index>=0)return {index,line:lyrics[index]};
+ // Prima dell’inizio del brano, la prima riga temporizzata è l’anteprima.
+ if(afterIndex<0){const first=lyrics.findIndex(line=>Number.isFinite(line.time));if(first>=0)return {index:first,line:lyrics[first]};}
+ return null;
+}
+function updateStageLyrics(state=lyricRenderState(),states=window.GreenLyricsEngine.activeStates({lines:lyrics,mode:lyricsSyncMode},Math.max(0,currentMusicTime()-lyricsOffsetSeconds)),currentIndex=-1,preview=null){
+ const stage=$("stageLyrics");if(!stage)return;stage.replaceChildren();
+ const activeIndex=currentIndex>=0?currentIndex:(states.length?states[states.length-1].lineIndex:state.lineIndex);
+ const line=lyrics[activeIndex];
+ if(!line&&!lyrics.length){
+  const message=document.createElement("div");
+  message.className="stage-lyric-upcoming";
+  message.textContent=plainLines.length
+   ?"TESTO SENZA TIMESTAMP · "+plainLines.slice(0,2).join(" / ")+" · importa Enhanced LRC o Lyricsfile per sincronizzare."
+   :"Testo sincronizzato non trovato. Importa un file .LRC o Lyricsfile nelle Opzioni avanzate.";
+  stage.append(message);
+ }
+ if(line){
+  const current=document.createElement("div");current.className="stage-lyric-current";
   if(line.words?.length){
-    line.words.forEach((word,index)=>{
-      const span=document.createElement("span");
-      span.className="stage-lyric-word "+(index===state.wordIndex?"word-active":index<state.wordIndex?"word-done":"");
-      span.textContent=word.text;row.append(span);
-    });
-  }else row.textContent=line.text||"";
-  stage.append(row);
-  const next=lyrics[state.lineIndex+1];
-  if(next){const upcoming=document.createElement("div");upcoming.className="stage-lyric-upcoming";upcoming.textContent=next.text||"";stage.append(upcoming);}
+   const active=states.find(item=>item.lineIndex===activeIndex);
+   line.words.forEach((word,index)=>{
+    const span=document.createElement("span");
+    span.className="stage-lyric-word "+(active&&index===active.wordIndex?"word-active":active&&active.wordIndex>=0&&index<active.wordIndex?"word-done":"");
+    span.textContent=word.text;current.append(span);
+   });
+  } else current.textContent=line.text||"";
+  stage.append(current);
+ }
+ const next=preview||nextLyricPreview(Math.max(0,currentMusicTime()-lyricsOffsetSeconds),activeIndex);
+ if(next&&next.index!==activeIndex){
+  const upcoming=document.createElement("div");upcoming.className="stage-lyric-upcoming";upcoming.textContent=next.line.text||"";stage.append(upcoming);
+ }
 }
-
 window.setInterval(syncLyrics, 50);
 
 ["songSearch", "lyricsSearch"].forEach(id => {
   $(id)?.addEventListener("change", () => {
+    restoreLyricsOffsetForTrack();
     autoSyncedTrackKey = "";
     if (ytReady || currentMusicDuration() > 0) autoLoadSyncedLyrics();
   });
@@ -582,24 +771,63 @@ function drawPortraitCover(ctx,source,w,h,mirror=true) {
   ctx.restore();
 }
 function drawStageLyrics(ctx,w,h) {
-  const state=lyricRenderState();
-  const line=lyrics[state.lineIndex];
-  if(!line)return;
-  const fontSize=Math.round(w*0.042),lineHeight=Math.round(fontSize*1.35),maxWidth=w*0.86;
-  ctx.save();ctx.font="850 "+fontSize+"px system-ui, -apple-system, sans-serif";ctx.textBaseline="middle";ctx.textAlign="left";
-  const tokens=line.words?.length?line.words:window.GreenLyricsEngine.tokenize(line.text||"").map(text=>({text}));
-  const measured=tokens.map((word,index)=>({text:word.text,color:line.words?.length?(index===state.wordIndex?"#25e889":index<state.wordIndex?"#b7d8c8":"#ffffff"):"#ffffff"}));
-  const rows=[];let row=[],width=0;
-  measured.forEach(item=>{const tw=ctx.measureText(item.text).width;if(width+tw>maxWidth&&row.length){rows.push(row);row=[];width=0;}row.push({...item,width:tw});width+=tw;});
+ const time=Math.max(0,currentMusicTime()-lyricsOffsetSeconds);
+ const states=window.GreenLyricsEngine.activeStates({lines:lyrics,mode:lyricsSyncMode},time);
+ const currentIndex=states.length?states[states.length-1].lineIndex:-1;
+ const currentLine=currentIndex>=0?lyrics[currentIndex]:null;
+ const preview=nextLyricPreview(time,currentIndex);
+ if(!currentLine&&!preview)return;
+ const fontSize=Math.round(w*.036),lineHeight=Math.round(fontSize*1.32),previewSize=Math.round(fontSize*.72),previewHeight=Math.round(previewSize*1.35),maxWidth=w*.86,pad=Math.round(w*.025),gap=Math.round(fontSize*.45);
+ ctx.save();
+ function wrapTokens(tokens,font){
+  ctx.font=font;const rows=[];let row=[],width=0;
+  tokens.forEach(token=>{const item={text:token.text,width:ctx.measureText(token.text).width,color:token.color||"#ffffff"};
+   if(width+item.width>maxWidth&&row.length){rows.push(row);row=[];width=0;}
+   row.push(item);width+=item.width;
+  });
   if(row.length)rows.push(row);
-  const lineCount=Math.min(rows.length,3),boxHeight=lineCount*lineHeight+Math.round(h*.025),top=h*.95-boxHeight;
-  ctx.fillStyle="rgba(0,0,0,.58)";ctx.fillRect(w*.05,top,w*.9,boxHeight);
-  rows.slice(0,3).forEach((items,ri)=>{let x=w*.07;const y=top+lineHeight*(ri+.5)+Math.round(h*.012);items.forEach(item=>{ctx.fillStyle=item.color;ctx.fillText(item.text,x,y);x+=item.width;});});
-  const upcoming=lyrics[state.lineIndex+1];
-  if(upcoming){ctx.font="700 "+Math.round(fontSize*.72)+"px system-ui, -apple-system, sans-serif";ctx.fillStyle="#fff";ctx.textAlign="center";ctx.fillText(upcoming.text||"",w/2,top-Math.round(fontSize*.7),maxWidth);}
-  ctx.restore();
+  return rows.slice(0,2);
+ }
+ const currentTokens=currentLine?(currentLine.words?.length
+  ?currentLine.words.map((word,index)=>({text:word.text,color:index===states[states.length-1]?.wordIndex?"#25e889":states[states.length-1]?.wordIndex>=0&&index<states[states.length-1].wordIndex?"#b7d8c8":"#ffffff"}))
+  :window.GreenLyricsEngine.tokenize(currentLine.text||"").map(text=>({text}))):[];
+ const currentRows=currentLine?wrapTokens(currentTokens,"850 "+fontSize+"px system-ui, -apple-system, sans-serif"):[];
+ const nextRows=preview?wrapTokens(window.GreenLyricsEngine.tokenize(preview.line.text||"").map(text=>({text,color:"#b9f5d5"})),"700 "+previewSize+"px system-ui, -apple-system, sans-serif"):[];
+ const currentBlock=currentRows.length?currentRows.length*lineHeight:0;
+ const nextBlock=nextRows.length?nextRows.length*previewHeight:0;
+ const between=currentBlock&&nextBlock?gap:0;
+ const boxHeight=pad*2+currentBlock+between+nextBlock;
+ const top=h*.95-boxHeight;
+ ctx.fillStyle="rgba(0,0,0,.62)";ctx.fillRect(w*.05,top,w*.9,boxHeight);
+ let y=top+pad;
+ function drawRows(rows,font,rowHeight){
+  ctx.font=font;ctx.textBaseline="middle";
+  rows.forEach(items=>{
+   const total=items.reduce((sum,item)=>sum+item.width,0)+fontSize*.18*Math.max(0,items.length-1);
+   let x=(w-total)/2;
+   items.forEach(item=>{ctx.fillStyle=item.color;ctx.textAlign="left";ctx.fillText(item.text,x,y+rowHeight/2,maxWidth);x+=item.width+fontSize*.18;});
+   y+=rowHeight;
+  });
+ }
+ if(currentRows.length)drawRows(currentRows,"850 "+fontSize+"px system-ui, -apple-system, sans-serif",lineHeight);
+ if(nextRows.length){y+=between;drawRows(nextRows,"700 "+previewSize+"px system-ui, -apple-system, sans-serif",previewHeight);}
+ ctx.restore();
 }
 
+function drawCameraInset(ctx,preview,w,h) {
+  const cw=w*.9,ch=cw*9/16,x=(w-cw)/2,y=h*.2,r=Math.max(8,w*.018);
+  ctx.save();
+  ctx.shadowColor="rgba(0,0,0,.45)";
+  ctx.shadowBlur=Math.max(8,w*.018);
+  ctx.fillStyle="#07120e";
+  ctx.fillRect(x-5,y-5,cw+10,ch+10);
+  ctx.beginPath();
+  ctx.moveTo(x+r,y);ctx.arcTo(x+cw,y,x+cw,y+ch,r);ctx.arcTo(x+cw,y+ch,x,y+ch,r);
+  ctx.arcTo(x,y+ch,x,y,r);ctx.arcTo(x,y,x+cw,y,r);ctx.closePath();ctx.clip();
+  ctx.translate(x+cw,0);ctx.scale(-1,1);
+  ctx.drawImage(preview,0,y,cw,ch);
+  ctx.restore();
+}
 function renderCompositedFrame(now) {
   const canvas=$("karaokeCanvas"),bg=$("tropicalStageCanvas"),preview=$("cameraPreview");
   if(!canvas||!preview||!cameraStream)return;
@@ -614,6 +842,7 @@ function renderCompositedFrame(now) {
     drawTropicalScene(ctx,w,h,now,backgroundSceneIndex);
     if(bg){const bgctx=bg.getContext("2d");drawTropicalScene(bgctx,bg.width,bg.height,now,backgroundSceneIndex);}
     if(segmentationMask&&personCanvas){
+      fallbackBackgroundNotice=false;
       personContext.clearRect(0,0,w,h);
       personContext.filter="brightness(1.16) contrast(1.04)";
       drawPortraitCover(personContext,preview,w,h,true);
@@ -623,11 +852,12 @@ function renderCompositedFrame(now) {
       personContext.globalCompositeOperation="source-over";
       ctx.drawImage(personCanvas,0,0,w,h);
     } else {
-      // Fallback immediato: il volto resta visibile anche prima della maschera.
-      ctx.save();
-      ctx.filter="brightness(1.16) contrast(1.04)";
-      drawPortraitCover(ctx,preview,w,h,true);
-      ctx.restore();
+      // Fallback senza segmentazione: lo scenario resta visibile attorno alla camera.
+      drawCameraInset(ctx,preview,w,h);
+      if(!fallbackBackgroundNotice){
+        status("backgroundStatus","Scenario tropicale attivo. Ritaglio automatico non disponibile: persona mostrata nel riquadro fotocamera.");
+        fallbackBackgroundNotice=true;
+      }
     }
   } else {
     if(bg){const bgctx=bg.getContext("2d");bgctx.clearRect(0,0,bg.width,bg.height);bgctx.fillStyle="#07120e";bgctx.fillRect(0,0,bg.width,bg.height);}
@@ -646,6 +876,12 @@ function drawKaraokeFrame(now=performance.now()) {
   // Non dipendere da requestVideoFrameCallback: Safari può sospenderlo quando
   // il video sorgente è volutamente invisibile/off-screen. Il loop RAF mantiene
   // il canvas di registrazione aggiornato anche senza anteprima visibile.
+  if(backgroundEnabled&&selfieSegmenter&&preview&&preview.readyState>=2&&!segmentationBusy&&now-lastSegmentationAt>=100){
+    segmentationBusy=true;lastSegmentationAt=now;
+    Promise.resolve(selfieSegmenter.send({image:preview}))
+      .catch(error=>{if(!drawKaraokeFrame.segmentationWarning){status("backgroundStatus","Ritaglio soggetto non disponibile: "+error.message);drawKaraokeFrame.segmentationWarning=true;}})
+      .finally(()=>{segmentationBusy=false;});
+  }
   if(now-lastCanvasFrameAt >= 1000/30){
     lastCanvasFrameAt=now;
     try {
@@ -656,7 +892,12 @@ function drawKaraokeFrame(now=performance.now()) {
         const canvas=$("karaokeCanvas"),ctx=canvas?.getContext("2d");
         if(ctx&&preview&&cameraStream){
           ctx.clearRect(0,0,canvas.width,canvas.height);
-          drawPortraitCover(ctx,preview,canvas.width,canvas.height,true);
+          if(backgroundEnabled){
+            drawTropicalScene(ctx,canvas.width,canvas.height,now,backgroundSceneIndex);
+            drawCameraInset(ctx,preview,canvas.width,canvas.height);
+          } else {
+            drawPortraitCover(ctx,preview,canvas.width,canvas.height,true);
+          }
           drawStageLyrics(ctx,canvas.width,canvas.height);
         }
       } catch(fallbackError) {
@@ -739,9 +980,11 @@ async function startCamera() {
     try {
       await prepareTropicalBackground();
     } catch (backgroundError) {
-      backgroundEnabled=false;
-      if ($("tropicalBackground")) $("tropicalBackground").checked=false;
-      status("backgroundStatus","Sfondo tropicale non inizializzato: "+backgroundError.message+". La videocamera normale resta disponibile.");
+      // MediaPipe non è necessario per disegnare le scene: conserva il fondo e usa camera inset.
+      backgroundEnabled=$("tropicalBackground")?.checked!==false;
+      backgroundSceneStart=performance.now();
+      backgroundSceneIndex=0;
+      status("backgroundStatus","Scenario tropicale attivo con fallback fotocamera: "+backgroundError.message);
     }
     if (animationFrame) cancelAnimationFrame(animationFrame);
     const framePreview=$("cameraPreview");
@@ -913,6 +1156,7 @@ function stopRecorder() {
   if (activeRecorder.state === "inactive" || recordingFinalizing) return false;
   if ($("recordStart")) $("recordStart").disabled = true;
   if ($("recordStop")) $("recordStop").disabled = true;
+  if ($("stageRecordStop")) $("stageRecordStop").disabled = true;
   recordingFinalizing = true;
   try {
     // MediaRecorder.stop() invia autonomamente l'ultimo dataavailable prima di stop.
@@ -927,6 +1171,7 @@ function stopRecorder() {
     if (activeRecorder.state === "inactive") {
       if ($("recordStart")) $("recordStart").disabled = false;
       if ($("recordStop")) $("recordStop").disabled = true;
+      if ($("stageRecordStop")) $("stageRecordStop").disabled = true;
     } else if ($("recordStop")) {
       $("recordStop").disabled = false;
     }
@@ -1004,8 +1249,13 @@ function startRecording() {
   sessionRecorder.onerror = event => status("recordStatus","Errore registrazione: "+(event.error?.message||"sconosciuto"));
   sessionRecorder.onstop = () => {
     try {
-      const type = sessionRecorder.mimeType || sessionChunks[0]?.type || "video/mp4";
-      const blob = new Blob(sessionChunks,{type});
+      const reportedType = sessionRecorder.mimeType || sessionChunks.find(chunk=>chunk.type)?.type || "";
+      const blob = new Blob(sessionChunks,reportedType?{type:reportedType}:undefined);
+      const type = blob.type || reportedType;
+      if (!type || !/^video\/(mp4|webm|quicktime)(;|$)/i.test(type)) {
+        status("recordStatus","Formato video non verificato: non assegno un'estensione o un MIME inventato. Registrazione da ripetere con un formato supportato.");
+        return;
+      }
       if (!blob.size) {
         status("recordStatus","La registrazione è vuota. Ripeti il video.");
         return;
@@ -1027,6 +1277,10 @@ function startRecording() {
       }
       recordingUrl = sessionUrl;
       recordingExportFile = sessionFile;
+      const recordedDuration=Math.max(0,(performance.now()-recordingStartedAt)/1000);
+      const hasVideo=blob.type.startsWith("video/")&&sessionStream.getVideoTracks().length>0;
+      const hasAudio=sessionStream.getAudioTracks().length>0;
+      if(!hasVideo||!hasAudio){URL.revokeObjectURL(sessionUrl);recordingUrl=null;recordingExportFile=null;status("recordStatus","Finalizzazione rifiutata: manca una traccia video o audio nella sessione.");return;}
       const download = $("recordDownload");
       if (download) {
         download.href = sessionUrl;
@@ -1036,8 +1290,8 @@ function startRecording() {
       if ($("recordExport")) { $("recordExport").hidden = false; $("recordExport").disabled = false; }
       if ($("stageRecordExport")) { $("stageRecordExport").hidden = false; $("stageRecordExport").disabled = false; }
       status("recordStatus",sessionFile
-        ? "Registrazione pronta: premi SALVA IN FOTO e scegli «Salva video» nel menu iPhone, se disponibile."
-        : "Registrazione pronta: usa il link di download per salvare il video.");
+        ? "File finalizzato · "+type+" · "+blob.size+" byte · "+recordedDuration.toFixed(1)+" s · audio/video presenti. Premi SALVA IN FOTO; il salvataggio va confermato in Foto."
+        : "File finalizzato · "+type+" · "+blob.size+" byte · "+recordedDuration.toFixed(1)+" s. Usa il download; il salvataggio in Foto non è ancora verificato.");
     } catch (error) {
       recordingExportFile = null;
       status("recordStatus","Errore durante la finalizzazione del video: "+(error?.message||"sconosciuto"));
@@ -1050,16 +1304,20 @@ function startRecording() {
         recorder = null;
         if ($("recordStart")) $("recordStart").disabled = false;
         if ($("recordStop")) $("recordStop").disabled = true;
+        if ($("stageRecordStart")) $("stageRecordStart").disabled = false;
+        if ($("stageRecordStop")) $("stageRecordStop").disabled = true;
       }
     }
   };
 
-  // Un unico blob per sessione: Safari riceve il chunk finale nell’evento stop.
-  // Ogni nuova registrazione crea un MediaRecorder e un array chunk indipendenti.
-  sessionRecorder.start();
+  // Chunk periodici per evitare di accumulare l'intero filmato in memoria su Safari iOS.
+  // L'evento stop consegna l'ultimo chunk; tutti i chunk vengono ricomposti in un unico file.
+  sessionRecorder.start(1000);
   if ($("recordStart")) $("recordStart").disabled = true;
   if ($("recordStop")) $("recordStop").disabled = false;
-  status("recordStatus","Registrazione in corso: video del canvas e audio del microfono iPhone.");
+  if ($("stageRecordStop")) $("stageRecordStop").disabled = false;
+  if ($("stageRecordExport")) $("stageRecordExport").disabled = true;
+  status("recordStatus","Registrazione in corso: video composto e audio attivo.");
 }
 
 async function focusLyricsForSinging() {
@@ -1108,29 +1366,34 @@ async function startKaraokeRecording() {
 }
 
 click("karaokeStart", startKaraokeRecording);
-click("recordStart", async () => {
-  try {
-    if (!micStream?.getAudioTracks().some(track => track.readyState === "live" && track.enabled)) {
-      throw new Error("Bitte zuerst Frontkamera starten und den Mikrofonzugriff erlauben.");
-    }
-    if (activeMusicSource === "audio" || activeMusicSource === "video") await prepareLocalAudioMixer();
-    if (ytReady) focusLyricsForSinging();
-    startRecording();
-    if (!startMusic()) status("karaokeStatus", "Aufnahme läuft. Musik noch nicht gestartet.");
-    else status("recordStatus", ytReady
-      ? "Videoclip in registrazione: voce e musica vengono captate dal microfono iPhone."
-      : "Registrazione video e audio avviata.");
-  } catch (error) {
-    status("recordStatus", "Aufnahme nicht möglich: " + error.message);
-  }
-});
-click("stagePauseMusic", () => {
+click("recordStart", startKaraokeRecording);
+function pauseKaraoke(){
   pauseMusic();
-  status("karaokeStatus", "Musica in pausa. Il testo riprende seguendo il tempo quando premi START.");
-});
-click("stageRecordHelp", () => {
-  status("recordStatus", "Per YouTube: avvia prima Registrazione schermo dal Centro di Controllo, torna qui e premi START. Quando interrompi la registrazione, iOS la salva automaticamente in Foto. GREEN KARAOKE non può importare la registrazione di sistema.");
-});
+  if(recorder&&recorder.state==="recording")recorder.pause();
+  status("karaokeStatus","Pausa: musica e registrazione ferme sullo stesso punto.");
+}
+function resumeKaraoke(){
+  if(recorder&&recorder.state==="paused"){
+    try{recorder.resume();}catch(error){status("recordStatus","Ripresa registrazione non riuscita: "+error.message);return;}
+    if(!startMusic())status("karaokeStatus","Registrazione ripresa; sorgente musicale non pronta.");
+    else status("karaokeStatus","Karaoke ripreso: musica, video e testo continuano insieme.");
+    return;
+  }
+  startKaraokeRecording();
+}
+function stopKaraoke(){
+  pauseMusic();
+  stopRecorder();
+  status("karaokeStatus","STOP: finalizzazione del video in corso.");
+}
+click("recordStop",stopKaraoke);
+click("stageRecordStop",stopKaraoke);
+click("karaokeStop",stopKaraoke);
+click("karaokePause",pauseKaraoke);
+click("stagePauseMusic",pauseKaraoke);
+click("karaokeStart",resumeKaraoke);
+click("stageStartMusic",resumeKaraoke);
+
 async function exportRecordingToPhotos() {
   // Congela i riferimenti della take selezionata: una nuova registrazione non può
   // cambiare il file mentre il menu Condividi di iOS è aperto.
@@ -1169,25 +1432,23 @@ async function exportRecordingToPhotos() {
 }
 click("stageRecordExport", exportRecordingToPhotos);
 click("recordExport", exportRecordingToPhotos);
-click("recordStop", stopRecorder);
+
 click("stageStartMusic",()=>{
   if(!startMusic()){status("karaokeStatus","Il videoclip non è pronto: attendi il caricamento di YouTube.");return;}
   $("stageStartMusic").hidden=true;
   status("karaokeStatus","Videoclip in riproduzione. La tua voce e la scena tropicale sono visibili sul palco.");
 });
 click("enterStageMode",()=>{
-  const audio=$("audioPlayer");
-  const video=$("videoPlayer");
-  const musicReady=!!((audio&&!audio.hidden&&audio.src)||(video&&!video.hidden&&video.src)||(ytReady&&yt));
-  if(!musicReady){status("karaokeStatus","Prima carica un brano audio, video o un videoclip YouTube e attendi che sia pronto.");return;}
   if(!cameraStream){status("cameraStatus","Prima avvia la fotocamera e il microfono.");return;}
   const stageSection=$("karaokeStage")?.closest("section");
   if(stageSection)stageSection.classList.add("stage-active-section");
   document.body.classList.add("stage-fullscreen");
   $("exitStageMode").hidden=false;
   $("enterStageMode").hidden=true;
-  $("stageStartMusic").hidden=false;
-  status("karaokeStatus","Modalità palco attiva. Premi START per avviare il brano.");
+  const audio=$("audioPlayer"),video=$("videoPlayer");
+  const musicReady=!!((audio&&!audio.hidden&&audio.src)||(video&&!video.hidden&&video.src)||(ytReady&&yt));
+  $("stageStartMusic").hidden=!musicReady;
+  status("karaokeStatus",musicReady?"Modalità palco attiva. Premi START per avviare il brano.":"Palco attivo con fotocamera. Carica un brano quando sei pronto, poi premi START.");
 });
 click("exitStageMode",()=>{
   document.body.classList.remove("stage-fullscreen");
@@ -1197,11 +1458,7 @@ click("exitStageMode",()=>{
   $("stageStartMusic").hidden=true;
 });
 
-click("karaokePause", () => {
-  pauseMusic();
-  if (recorder && recorder.state === "recording") recorder.pause();
-  status("karaokeStatus", "Wiedergabe pausiert.");
-});
+
 click("stopCamera", async () => {
   const activeRecorder = recorder;
   if (activeRecorder && activeRecorder.state !== "inactive") {
