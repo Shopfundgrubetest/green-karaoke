@@ -452,10 +452,13 @@ function syncLyrics() {
   const state=lyricRenderState(time);
   const states=window.GreenLyricsEngine.activeStates({lines:lyrics,mode:lyricsSyncMode},Math.max(0,time-lyricsOffsetSeconds));
   const byLine=new Map(states.map(s=>[s.lineIndex,s]));
+  const currentIndex=states.length?states[states.length-1].lineIndex:-1;
+  const preview=nextLyricPreview(Math.max(0,time-lyricsOffsetSeconds),currentIndex,2.4);
   const rows=box.querySelectorAll("[data-index]");
   rows.forEach((row,i)=>{
     const rowState=byLine.get(i);
     row.classList.toggle("active",!!rowState);
+    row.classList.toggle("upcoming",!!preview&&preview.index===i);
     row.querySelectorAll("[data-word-index]").forEach((span,j)=>{
       const active=!!rowState&&j===rowState.wordIndex;
       const done=!!rowState&&rowState.wordIndex>=0&&j<rowState.wordIndex;
@@ -468,6 +471,10 @@ function syncLyrics() {
   const diagnostic=$("wordSyncDiagnostic");
   if(diagnostic){const mic=micStream?.getAudioTracks().find(t=>t.readyState==="live");const mixed=audioMixDestination?.stream?.getAudioTracks?.()||[];const tracks=recordingStream?.getTracks?.()||[];const file=recordingExportFile;diagnostic.textContent="Sorgente: "+activeMusicSource+" · tempo: "+time.toFixed(2)+" s · riga: "+(state.lineIndex+1)+" · parola: "+(state.word?.text?.trim()||"—")+" · sync: "+state.mode+" · offset: "+lyricsOffsetSeconds.toFixed(2)+" s · AudioContext: "+(audioContext?.state||"non attivo")+" · mic: "+(mic?"attivo":"non attivo")+" · mixer: "+mixed.length+" tracce · recorder: "+(recorder?.state||"inattivo")+" · stream: "+tracks.length+" tracce · file: "+(file?file.size+" byte / "+file.type:"non finalizzato");}
 }
+function nextLyricPreview(time,afterIndex,leadSeconds=2.4){
+ const index=lyrics.findIndex((line,i)=>i>afterIndex&&Number.isFinite(line.time)&&line.time>time&&line.time-time<=leadSeconds);
+ return index>=0?{index,line:lyrics[index]}:null;
+}
 function updateStageLyrics(state=lyricRenderState(),states=window.GreenLyricsEngine.activeStates({lines:lyrics,mode:lyricsSyncMode},Math.max(0,currentMusicTime()-lyricsOffsetSeconds))){
  const stage=$("stageLyrics");if(!stage)return;stage.replaceChildren();
  states.forEach(item=>{
@@ -477,8 +484,9 @@ function updateStageLyrics(state=lyricRenderState(),states=window.GreenLyricsEng
   else row.textContent=line.text||"";
   stage.append(row);
  });
- const last=states[states.length-1],upcoming=last?lyrics.slice(last.lineIndex+1).find(line=>line.time>currentMusicTime()-lyricsOffsetSeconds):null;
- if(upcoming){const next=document.createElement("div");next.className="stage-lyric-upcoming";next.textContent=upcoming.text||"";stage.append(next);}
+ const time=Math.max(0,currentMusicTime()-lyricsOffsetSeconds),last=states[states.length-1];
+ const preview=nextLyricPreview(time,last?last.lineIndex:-1,2.4);
+ if(preview){const next=document.createElement("div");next.className="stage-lyric-upcoming";next.textContent=preview.line.text||"";stage.append(next);}
 }
 
 window.setInterval(syncLyrics, 50);
@@ -637,8 +645,8 @@ function drawStageLyrics(ctx,w,h) {
  const visible=allRows.slice(-4),boxHeight=visible.length*lineHeight+Math.round(h*.025),top=h*.95-boxHeight;
  ctx.fillStyle="rgba(0,0,0,.62)";ctx.fillRect(w*.05,top,w*.9,boxHeight);
  visible.forEach((items,ri)=>{let x=w*.07;const y=top+lineHeight*(ri+.5)+Math.round(h*.012);items.forEach(item=>{ctx.fillStyle=item.color;ctx.fillText(item.text,x,y);x+=item.width;});});
- const last=states[states.length-1],upcoming=last?lyrics.slice(last.lineIndex+1).find(line=>line.time>time):null;
- if(upcoming){ctx.font="700 "+Math.round(fontSize*.68)+"px system-ui, -apple-system, sans-serif";ctx.fillStyle="#ffffff";ctx.textAlign="center";ctx.fillText(upcoming.text||"",w/2,top-Math.round(fontSize*.65),maxWidth);}
+ const last=states[states.length-1],preview=nextLyricPreview(time,last?last.lineIndex:-1,2.4);
+ if(preview){ctx.font="700 "+Math.round(fontSize*.68)+"px system-ui, -apple-system, sans-serif";ctx.fillStyle="#f5d98a";ctx.textAlign="center";ctx.fillText(preview.line.text||"",w/2,top-Math.round(fontSize*.72),maxWidth);}
  ctx.restore();
 }
 
@@ -688,6 +696,12 @@ function drawKaraokeFrame(now=performance.now()) {
   // Non dipendere da requestVideoFrameCallback: Safari può sospenderlo quando
   // il video sorgente è volutamente invisibile/off-screen. Il loop RAF mantiene
   // il canvas di registrazione aggiornato anche senza anteprima visibile.
+  if(backgroundEnabled&&selfieSegmenter&&preview&&preview.readyState>=2&&!segmentationBusy&&now-lastSegmentationAt>=100){
+    segmentationBusy=true;lastSegmentationAt=now;
+    Promise.resolve(selfieSegmenter.send({image:preview}))
+      .catch(error=>{if(!drawKaraokeFrame.segmentationWarning){status("backgroundStatus","Ritaglio soggetto non disponibile: "+error.message);drawKaraokeFrame.segmentationWarning=true;}})
+      .finally(()=>{segmentationBusy=false;});
+  }
   if(now-lastCanvasFrameAt >= 1000/30){
     lastCanvasFrameAt=now;
     try {
@@ -955,6 +969,7 @@ function stopRecorder() {
   if (activeRecorder.state === "inactive" || recordingFinalizing) return false;
   if ($("recordStart")) $("recordStart").disabled = true;
   if ($("recordStop")) $("recordStop").disabled = true;
+  if ($("stageRecordStop")) $("stageRecordStop").disabled = true;
   recordingFinalizing = true;
   try {
     // MediaRecorder.stop() invia autonomamente l'ultimo dataavailable prima di stop.
@@ -969,6 +984,8 @@ function stopRecorder() {
     if (activeRecorder.state === "inactive") {
       if ($("recordStart")) $("recordStart").disabled = false;
       if ($("recordStop")) $("recordStop").disabled = true;
+      if ($("stageRecordStart")) $("stageRecordStart").disabled = false;
+      if ($("stageRecordStop")) $("stageRecordStop").disabled = true;
     } else if ($("recordStop")) {
       $("recordStop").disabled = false;
     }
@@ -1086,6 +1103,7 @@ function startRecording() {
       }
       if ($("recordExport")) { $("recordExport").hidden = false; $("recordExport").disabled = false; }
       if ($("stageRecordExport")) { $("stageRecordExport").hidden = false; $("stageRecordExport").disabled = false; }
+      if ($("stageRecordStart")) $("stageRecordStart").disabled = false;
       status("recordStatus",sessionFile
         ? "File finalizzato · "+type+" · "+blob.size+" byte · "+recordedDuration.toFixed(1)+" s · audio/video presenti. Premi SALVA IN FOTO; il salvataggio va confermato in Foto."
         : "File finalizzato · "+type+" · "+blob.size+" byte · "+recordedDuration.toFixed(1)+" s. Usa il download; il salvataggio in Foto non è ancora verificato.");
@@ -1101,6 +1119,8 @@ function startRecording() {
         recorder = null;
         if ($("recordStart")) $("recordStart").disabled = false;
         if ($("recordStop")) $("recordStop").disabled = true;
+        if ($("stageRecordStart")) $("stageRecordStart").disabled = false;
+        if ($("stageRecordStop")) $("stageRecordStop").disabled = true;
       }
     }
   };
@@ -1110,7 +1130,10 @@ function startRecording() {
   sessionRecorder.start(1000);
   if ($("recordStart")) $("recordStart").disabled = true;
   if ($("recordStop")) $("recordStop").disabled = false;
-  status("recordStatus","Registrazione in corso: video del canvas e audio del microfono iPhone.");
+  if ($("stageRecordStart")) $("stageRecordStart").disabled = true;
+  if ($("stageRecordStop")) $("stageRecordStop").disabled = false;
+  if ($("stageRecordExport")) $("stageRecordExport").disabled = true;
+  status("recordStatus","Registrazione in corso: video composto e audio attivo.");
 }
 
 async function focusLyricsForSinging() {
@@ -1159,29 +1182,35 @@ async function startKaraokeRecording() {
 }
 
 click("karaokeStart", startKaraokeRecording);
-click("recordStart", async () => {
-  try {
-    if (!micStream?.getAudioTracks().some(track => track.readyState === "live" && track.enabled)) {
-      throw new Error("Bitte zuerst Frontkamera starten und den Mikrofonzugriff erlauben.");
-    }
-    if (activeMusicSource === "audio" || activeMusicSource === "video") await prepareLocalAudioMixer();
-    if (ytReady) focusLyricsForSinging();
-    startRecording();
-    if (!startMusic()) status("karaokeStatus", "Aufnahme läuft. Musik noch nicht gestartet.");
-    else status("recordStatus", ytReady
-      ? "Videoclip in registrazione: voce e musica vengono captate dal microfono iPhone."
-      : "Registrazione video e audio avviata.");
-  } catch (error) {
-    status("recordStatus", "Aufnahme nicht möglich: " + error.message);
-  }
-});
-click("stagePauseMusic", () => {
+click("recordStart", startKaraokeRecording);
+click("stageRecordStart", startKaraokeRecording);
+function pauseKaraoke(){
   pauseMusic();
-  status("karaokeStatus", "Musica in pausa. Il testo riprende seguendo il tempo quando premi START.");
-});
-click("stageRecordHelp", () => {
-  status("recordStatus", "Per YouTube: avvia prima Registrazione schermo dal Centro di Controllo, torna qui e premi START. Quando interrompi la registrazione, iOS la salva automaticamente in Foto. GREEN KARAOKE non può importare la registrazione di sistema.");
-});
+  if(recorder&&recorder.state==="recording")recorder.pause();
+  status("karaokeStatus","Pausa: musica e registrazione ferme sullo stesso punto.");
+}
+function resumeKaraoke(){
+  if(recorder&&recorder.state==="paused"){
+    try{recorder.resume();}catch(error){status("recordStatus","Ripresa registrazione non riuscita: "+error.message);return;}
+    if(!startMusic())status("karaokeStatus","Registrazione ripresa; sorgente musicale non pronta.");
+    else status("karaokeStatus","Karaoke ripreso: musica, video e testo continuano insieme.");
+    return;
+  }
+  startKaraokeRecording();
+}
+function stopKaraoke(){
+  pauseMusic();
+  stopRecorder();
+  status("karaokeStatus","STOP: finalizzazione del video in corso.");
+}
+click("recordStop",stopKaraoke);
+click("stageRecordStop",stopKaraoke);
+click("karaokeStop",stopKaraoke);
+click("karaokePause",pauseKaraoke);
+click("stagePauseMusic",pauseKaraoke);
+click("karaokeStart",resumeKaraoke);
+click("stageStartMusic",resumeKaraoke);
+
 async function exportRecordingToPhotos() {
   // Congela i riferimenti della take selezionata: una nuova registrazione non può
   // cambiare il file mentre il menu Condividi di iOS è aperto.
@@ -1220,7 +1249,7 @@ async function exportRecordingToPhotos() {
 }
 click("stageRecordExport", exportRecordingToPhotos);
 click("recordExport", exportRecordingToPhotos);
-click("recordStop", stopRecorder);
+
 click("stageStartMusic",()=>{
   if(!startMusic()){status("karaokeStatus","Il videoclip non è pronto: attendi il caricamento di YouTube.");return;}
   $("stageStartMusic").hidden=true;
@@ -1246,11 +1275,7 @@ click("exitStageMode",()=>{
   $("stageStartMusic").hidden=true;
 });
 
-click("karaokePause", () => {
-  pauseMusic();
-  if (recorder && recorder.state === "recording") recorder.pause();
-  status("karaokeStatus", "Wiedergabe pausiert.");
-});
+
 click("stopCamera", async () => {
   const activeRecorder = recorder;
   if (activeRecorder && activeRecorder.state !== "inactive") {
