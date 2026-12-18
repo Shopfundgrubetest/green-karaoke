@@ -1,0 +1,31 @@
+name: Green Karaoke lyrics engine tests
+
+on:
+  push:
+    branches:
+      - mission/0.6.21-singing-sync-hardening
+  pull_request:
+    branches:
+      - main
+      - mission/0.6.21-singing-sync-hardening
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  lyrics-engine:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run lyrics engine tests
+        run: node --test tests/lyrics-engine.test.js
+      - name: Syntax-check browser scripts
+        run: |
+          node --check app.js
+          node --check lyrics-engine.js

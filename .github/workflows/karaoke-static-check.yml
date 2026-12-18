@@ -34,37 +34,27 @@ jobs:
         run: node --check app.js
       - name: Check cache versions
         run: |
-          grep -q 'app.js?v=109' index.html
-          grep -q 'green-karaoke-109' sw.js
+          grep -q 'app.js?v=117' index.html
+          grep -q 'green-karaoke-117' sw.js
       - name: Check required recording and sync invariants
         run: |
           node --input-type=module <<'NODE'
           import fs from 'node:fs';
-          const s = fs.readFileSync('app.js', 'utf8');
+          const app = fs.readFileSync('app.js', 'utf8');
+          const html = fs.readFileSync('index.html', 'utf8');
           const checks = {
-            sync: s.includes('function syncLyrics()'),
-            continuousCanvasFrameLoop: s.includes('animationFrame=requestAnimationFrame(drawKaraokeFrame);') && s.includes('1000/30'),
-            frameErrorRecovery: s.includes('Ripristino automatico del fotogramma video attivo.'),
-            syncInterval: s.includes('window.setInterval(syncLyrics, 200)'),
-            lyricAnticipation: s.includes('const anticipation = 0.8'),
-            nextLinePreview: s.includes('row.classList.toggle("upcoming", i === nextIndex && nextIsUpcoming)'),
-            recordedUpcomingWhite: s.includes('item.active ? "#25cf83" : "#ffffff"'),
-            uniqueSession: s.includes('crypto.randomUUID'),
-            sessionChunks: s.includes('const sessionChunks = []'),
-            snapshotExport: s.includes('recordingExportFile = sessionFile'),
-            fiveScenes: (s.match(/sky1:/g) || []).length === 5,
-            sceneRotation: s.includes('recordingActive ? 3 : 18'),
-            keepMicAlive: s.includes('sessionStream.getVideoTracks().forEach(track => track.stop())'),
-            lyricsRecorded: s.includes('function drawStageLyrics(ctx,w,h)') && s.includes('drawStageLyrics(ctx,w,h);'),
-            whitespaceWrap: s.includes('phrase.trim().split(/\\s+/)'),
-            greenLyricOverlay: s.includes('item.active ? "#25cf83" : "#ffffff"'),
-            sessionBoundExport: s.includes('recordingSessionId = sessionId') && s.includes('recordingSessionId !== sessionId'),
-            roundRectFallback: s.includes('else ctx.rect(left, top, boxWidth, boxHeight)')
+            cameraOnlyStage: app.includes('Palco attivo con fotocamera.'),
+            noMusicGateBeforeStage: !app.includes('if(!musicReady){status("karaokeStatus","Prima carica un brano audio, video o un videoclip YouTube e attendi che sia pronto.");return;}'),
+            canvasCapture: app.includes('canvas.captureStream(30)'),
+            renderLoop: app.includes('requestAnimationFrame(drawKaraokeFrame)'),
+            composedFrame: app.includes('function renderCompositedFrame(now)'),
+            recordingStream: app.includes('function makeRecordingStream()'),
+            recorderFinalization: app.includes('sessionRecorder.onstop'),
+            fiveTropicalScenes: (app.match(/sky1:/g) || []).length === 5,
+            stageLyricsInCanvas: app.includes('function drawStageLyrics(ctx,w,h)'),
+            simplifiedHelp: html.includes('class="small stage-help"') && !html.includes('Wichtig: Beim Start der Kamera')
           };
           console.log(checks);
           const failed = Object.entries(checks).filter(([, ok]) => !ok);
-          if (failed.length) {
-            console.error('Failed checks:', failed.map(([name]) => name).join(', '));
-            process.exit(1);
-          }
+          if (failed.length) { console.error('Failed checks:', failed.map(([name]) => name).join(', ')); process.exit(1); }
           NODE
