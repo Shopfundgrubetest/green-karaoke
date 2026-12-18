@@ -1222,18 +1222,16 @@ click("stageStartMusic",()=>{
   status("karaokeStatus","Videoclip in riproduzione. La tua voce e la scena tropicale sono visibili sul palco.");
 });
 click("enterStageMode",()=>{
-  const audio=$("audioPlayer");
-  const video=$("videoPlayer");
-  const musicReady=!!((audio&&!audio.hidden&&audio.src)||(video&&!video.hidden&&video.src)||(ytReady&&yt));
-  if(!musicReady){status("karaokeStatus","Prima carica un brano audio, video o un videoclip YouTube e attendi che sia pronto.");return;}
   if(!cameraStream){status("cameraStatus","Prima avvia la fotocamera e il microfono.");return;}
   const stageSection=$("karaokeStage")?.closest("section");
   if(stageSection)stageSection.classList.add("stage-active-section");
   document.body.classList.add("stage-fullscreen");
   $("exitStageMode").hidden=false;
   $("enterStageMode").hidden=true;
-  $("stageStartMusic").hidden=false;
-  status("karaokeStatus","Modalità palco attiva. Premi START per avviare il brano.");
+  const audio=$("audioPlayer"),video=$("videoPlayer");
+  const musicReady=!!((audio&&!audio.hidden&&audio.src)||(video&&!video.hidden&&video.src)||(ytReady&&yt));
+  $("stageStartMusic").hidden=!musicReady;
+  status("karaokeStatus",musicReady?"Modalità palco attiva. Premi START per avviare il brano.":"Palco attivo con fotocamera. Carica un brano quando sei pronto, poi premi START.");
 });
 click("exitStageMode",()=>{
   document.body.classList.remove("stage-fullscreen");
