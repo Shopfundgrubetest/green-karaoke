@@ -1105,9 +1105,9 @@ function startRecording() {
     }
   };
 
-  // Un unico blob per sessione: Safari riceve il chunk finale nell’evento stop.
-  // Ogni nuova registrazione crea un MediaRecorder e un array chunk indipendenti.
-  sessionRecorder.start();
+  // Chunk periodici per evitare di accumulare l'intero filmato in memoria su Safari iOS.
+  // L'evento stop consegna l'ultimo chunk; tutti i chunk vengono ricomposti in un unico file.
+  sessionRecorder.start(1000);
   if ($("recordStart")) $("recordStart").disabled = true;
   if ($("recordStop")) $("recordStop").disabled = false;
   status("recordStatus","Registrazione in corso: video del canvas e audio del microfono iPhone.");
