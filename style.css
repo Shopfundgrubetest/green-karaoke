@@ -88,3 +88,11 @@ input[type=text],input[type=url],textarea,select{min-height:46px;font-size:16px}
 .advanced-tools>summary{color:#25cf83;font-weight:850;padding:5px;cursor:pointer}
 .advanced-tools section{margin:12px 0}
 @media(max-width:520px){header{padding:12px 14px;align-items:center}header b{font-size:1rem}header span{font-size:.75rem;text-align:right}main{padding:10px}section{border-radius:16px}button{max-width:100%}.filebox button{width:100%;margin:8px 0}}
+
+/* Two-line karaoke: active phrase remains primary; next phrase is a distinct lower cue. */
+.stage-lyrics{flex-direction:column;gap:7px;min-height:3.8em;padding:12px 14px}
+.stage-lyric-line{font-size:1em;line-height:1.25}
+.stage-lyric-upcoming{display:block;color:#f5d98a!important;opacity:.98;font-size:.76em;line-height:1.2;margin-top:2px}
+.lyrics [data-index].upcoming{color:#f5d98a!important;opacity:.98;font-weight:850;outline:1px solid rgba(245,217,138,.35);border-radius:8px;padding:3px 7px}
+.stage-control-bar{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;align-items:center}
+.stage-control-button:disabled{opacity:.45}
