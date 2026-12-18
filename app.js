@@ -332,7 +332,13 @@ function rankTimedLyrics(items, query, duration) {
 async function autoLoadSyncedLyrics() {
   const requestVideoId = videoId;
   const identity = youtubeLyricsIdentity();
-  const query = trackSearchQuery();
+  // Conserva i match espliciti già presenti nella versione precedente per i video noti.
+  const knownTrack = ({
+    "jYcZips85XQ": { title: "Rossetto e caffè", artist: "Sal Da Vinci", query: "Rossetto e caffè Sal Da Vinci" },
+    "FT2BHcXpajE": { title: "Adesso tu", artist: "Eros Ramazzotti", query: "Adesso tu Eros Ramazzotti" },
+    "K3bA081I8eI": { title: "Adesso tu", artist: "Eros Ramazzotti", query: "Adesso tu Eros Ramazzotti" }
+  })[videoId] || null;
+  const query = knownTrack?.query || trackSearchQuery();
   if (!query || autoSyncLookupInProgress) return false;
   const key = (videoId || query).toLowerCase();
   if (autoSyncedTrackKey === key && lyrics.length) return true;
@@ -367,7 +373,30 @@ async function autoLoadSyncedLyrics() {
     let plainFallback = null;
     let lastProviderError = "";
 
-    for (let index = 0; index < providers.length; index++) {
+    if (knownTrack) {
+      try {
+        const params = new URLSearchParams({
+          track_name: knownTrack.title,
+          artist_name: knownTrack.artist,
+          duration: String(Math.round(targetDuration))
+        });
+        const exactResponse = await fetch("https://lrclib.net/api/get?" + params.toString(), { headers });
+        if (exactResponse.ok) {
+          const exact = await exactResponse.json();
+          if (normalizeTrackText(exact.trackName) === normalizeTrackText(knownTrack.title) &&
+              normalizeTrackText(exact.artistName) === normalizeTrackText(knownTrack.artist) &&
+              typeof exact.syncedLyrics === "string" &&
+              Math.abs(Number(exact.duration) - targetDuration) <= 2) {
+            chosen = exact;
+            chosenProvider = "LRCLIB";
+          }
+        }
+      } catch (exactError) {
+        lastProviderError = exactError.message || "";
+      }
+    }
+
+    for (let index = 0; !chosen && index < providers.length; index++) {
       const provider = providers[index];
       try {
         if (index > 0) await new Promise(resolve => window.setTimeout(resolve, 300));
@@ -381,7 +410,7 @@ async function autoLoadSyncedLyrics() {
           continue;
         }
         const results = await response.json();
-        const ranked = rankTimedLyrics(results, (value("lyricsSearch") || songQuery()) ? query : (identity.title || query), targetDuration);
+        const ranked = rankTimedLyrics(results, knownTrack?.query || ((value("lyricsSearch") || songQuery()) ? query : (identity.title || query)), targetDuration);
         if (ranked.length) {
           chosen = ranked[0].item;
           chosenProvider = provider.name;
