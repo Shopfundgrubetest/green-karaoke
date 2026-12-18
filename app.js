@@ -984,7 +984,6 @@ function stopRecorder() {
     if (activeRecorder.state === "inactive") {
       if ($("recordStart")) $("recordStart").disabled = false;
       if ($("recordStop")) $("recordStop").disabled = true;
-      if ($("stageRecordStart")) $("stageRecordStart").disabled = false;
       if ($("stageRecordStop")) $("stageRecordStop").disabled = true;
     } else if ($("recordStop")) {
       $("recordStop").disabled = false;
@@ -1103,7 +1102,6 @@ function startRecording() {
       }
       if ($("recordExport")) { $("recordExport").hidden = false; $("recordExport").disabled = false; }
       if ($("stageRecordExport")) { $("stageRecordExport").hidden = false; $("stageRecordExport").disabled = false; }
-      if ($("stageRecordStart")) $("stageRecordStart").disabled = false;
       status("recordStatus",sessionFile
         ? "File finalizzato · "+type+" · "+blob.size+" byte · "+recordedDuration.toFixed(1)+" s · audio/video presenti. Premi SALVA IN FOTO; il salvataggio va confermato in Foto."
         : "File finalizzato · "+type+" · "+blob.size+" byte · "+recordedDuration.toFixed(1)+" s. Usa il download; il salvataggio in Foto non è ancora verificato.");
@@ -1130,7 +1128,6 @@ function startRecording() {
   sessionRecorder.start(1000);
   if ($("recordStart")) $("recordStart").disabled = true;
   if ($("recordStop")) $("recordStop").disabled = false;
-  if ($("stageRecordStart")) $("stageRecordStart").disabled = true;
   if ($("stageRecordStop")) $("stageRecordStop").disabled = false;
   if ($("stageRecordExport")) $("stageRecordExport").disabled = true;
   status("recordStatus","Registrazione in corso: video composto e audio attivo.");
@@ -1183,7 +1180,6 @@ async function startKaraokeRecording() {
 
 click("karaokeStart", startKaraokeRecording);
 click("recordStart", startKaraokeRecording);
-click("stageRecordStart", startKaraokeRecording);
 function pauseKaraoke(){
   pauseMusic();
   if(recorder&&recorder.state==="recording")recorder.pause();
