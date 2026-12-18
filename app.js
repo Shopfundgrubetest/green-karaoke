@@ -242,7 +242,8 @@ function trackSearchQuery() {
 
 async function autoLoadSyncedLyrics() {
   const isRossettoKaraoke = videoId === "jYcZips85XQ";
-  const query = isRossettoKaraoke ? "Rossetto e caffe Sal Da Vinci" : trackSearchQuery();
+  const isAdessoTuKaraoke = videoId === "FT2BHcXpajE";
+  const query = isRossettoKaraoke ? "Rossetto e caffe Sal Da Vinci" : isAdessoTuKaraoke ? "Adesso tu Eros Ramazzotti" : trackSearchQuery();
   if (!query || autoSyncLookupInProgress) return false;
   const key = (videoId || query).toLowerCase();
   if (autoSyncedTrackKey === key && lyrics.length) return true;
@@ -297,7 +298,11 @@ async function autoLoadSyncedLyrics() {
       const hasWordFile = item.hasWordSync === true && typeof item.lyricsfile === "string";
       const hasTimedLrc = typeof item.syncedLyrics === "string" && parseLrc(item.syncedLyrics).length >= 1;
       if (!hasWordFile && !hasTimedLrc && typeof item.plainLyrics !== "string") return false;
-      if (!isRossettoKaraoke) return true;
+      if (isAdessoTuKaraoke) return normalizeTrackText(item.trackName) === "adesso tu" && normalizeTrackText(item.artistName) === "eros ramazzotti" && targetDuration > 0 && Number.isFinite(Number(item.duration)) && Math.abs(Number(item.duration) - targetDuration) <= 2;
+      if (!isRossettoKaraoke) {
+        if ((hasWordFile || hasTimedLrc) && targetDuration > 0 && (!Number.isFinite(Number(item.duration)) || Math.abs(Number(item.duration) - targetDuration) > 2)) return false;
+        return true;
+      }
       return normalizeTrackText(item.trackName) === "rossetto e caffe" &&
         normalizeTrackText(item.artistName) === "sal da vinci" &&
         Math.abs(Number(item.duration) - targetDuration) <= 2;
@@ -309,8 +314,8 @@ async function autoLoadSyncedLyrics() {
       return { item, score: overlap + (durationDifference === 0 ? 0.35 : 0) + (item.hasWordSync === true ? 1 : 0) };
     }).sort((x, y) => y.score - x.score);
 
-    if (!candidates.length || (!isRossettoKaraoke && candidates[0].score < 0.25)) {
-      throw new Error("Nessuna corrispondenza affidabile con testi sincronizzati trovata.");
+    if (!candidates.length || (!isRossettoKaraoke && !isAdessoTuKaraoke && candidates[0].score < 0.25)) {
+      throw new Error(isAdessoTuKaraoke ? "Nessun testo sincronizzato verificato per questa precisa base karaoke (titolo, interprete e durata entro 2 secondi). Non applico tempi di un'altra registrazione." : "Nessuna corrispondenza affidabile con testi sincronizzati trovata.");
     }
     const chosen = candidates[0].item;
     lyricsSourceDuration = Number(chosen.duration) || 0;
